@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Glitchcam</title>
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Glitchcam">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="view"></canvas>
+
+  <header class="top">
+    <div class="pill glass">Glitch<b>cam</b></div>
+  </header>
+
+  <footer class="bottom">
+    <p id="hint" class="hint">Drag your finger to make waves</p>
+    <div class="dock">
+      <span class="slot"></span>
+      <div id="filterName" class="pill glass filter">Liquid Melt</div>
+      <button id="flip" class="round glass slot" type="button" aria-label="Switch camera">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/>
+          <path d="M4 13a8 8 0 0 0 14 4.5L20 15"/><path d="M20 20v-5h-5"/>
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <div id="overlay" class="overlay">
+    <div class="card glass">
+      <h1>Glitchcam</h1>
+      <p id="message">Starting camera…</p>
+      <button id="retry" type="button" hidden>Try again</button>
+    </div>
+  </div>
+
+  <script src="js/filters.js?v=1"></script>
+  <script src="js/renderer.js?v=1"></script>
+  <script src="js/camera.js?v=1"></script>
+  <script src="js/app.js?v=1"></script>
+</body>
+</html>
