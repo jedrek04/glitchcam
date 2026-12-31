@@ -34,6 +34,14 @@ const vhsCaption = {
 
 window.GlitchFilters = [
   {
+    id: 'normal',
+    name: 'Normal',
+    hint: 'No effects, just the camera',
+    intensity: 1,
+    plain: true, // no strength slider
+    shader: 'vec3 filterColor(vec2 p) { return cam(p); }'
+  },
+  {
     id: 'liquid-melt',
     name: 'Liquid Melt',
     hint: 'Drag your finger to make waves',

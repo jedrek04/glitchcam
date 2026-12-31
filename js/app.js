@@ -13,7 +13,7 @@
   const target = [0.5, 0.42]; // where the finger last was
   const state = {
     filter: 0, mirror: true, time: 0, seed: 0.2, intensity: strength[0],
-    touch: target.slice(), press: 0, drops: new Float32Array(24).fill(-10)
+    touch: target.slice(), press: 0, zoom: 1, drops: new Float32Array(24).fill(-10)
   };
   const startedAt = performance.now();
   const now = () => (performance.now() - startedAt) / 1000;
@@ -35,11 +35,14 @@
   const options = { timer: 0, flash: false, mirror: true };
   const applyMirror = () => { state.mirror = camera.facing === 'user' && options.mirror; };
 
+  let onCamera = () => {}; // set once the zoom controls exist
+
   async function run(action) {
     try {
       await action();
       applyMirror();
       overlay.classList.add('hidden');
+      onCamera();
     } catch (error) {
       console.error(error);
       showMessage(explain(error), true);
@@ -69,6 +72,8 @@
     canvas.classList.add('switching');
     await new Promise((resolve) => setTimeout(resolve, 220));
     await run(() => camera.flip());
+    zoomTarget = state.zoom = 1;
+    showZoom();
     canvas.classList.remove('switching');
     flipping = false;
   });
@@ -85,6 +90,7 @@
     slider.value = Math.round(state.intensity * 100);
     const filter = filters[state.filter];
     label.textContent = filter.name;
+    $('slider').classList.toggle('off', !!filter.plain);
     label.classList.remove('pop');
     void label.offsetWidth; // restart the animation
     label.classList.add('pop');
@@ -101,8 +107,9 @@
 
   let diceTurns = 0;
   $('dice').addEventListener('click', () => {
-    const step = 1 + Math.floor(Math.random() * (filters.length - 1)); // never the same one
-    const index = (state.filter + step) % filters.length;
+    // Never the same one again, and never the plain camera.
+    const choices = filters.map((f, i) => i).filter((i) => i !== state.filter && !filters[i].plain);
+    const index = choices[Math.floor(Math.random() * choices.length)];
     strength[index] = 0.35 + Math.random() * 0.65;
     state.seed = Math.random();
     $('dice').querySelector('svg').style.transform = `rotate(${++diceTurns * 360}deg)`;
@@ -123,29 +130,102 @@
       last = now();
     }
   }
+  // Zoom: what you see = lens (1 or 0.5) x digital crop.
+  const MAX_ZOOM = 6;
+  let zoomTarget = 1; // digital part
+  let switching = false;
+  const zoomButtons = Array.from($('zoom').children);
+  onCamera = () => showZoom();
+  const lensFactor = () => (camera.lens === 'ultra' ? 0.5 : 1);
+
+  function showZoom(value = lensFactor() * zoomTarget) {
+    const active = value < 1 && camera.hasUltra ? 0.5 : value < 2 ? 1 : 2;
+    zoomButtons.forEach((button) => {
+      const base = Number(button.dataset.zoom);
+      const on = base === active;
+      button.classList.toggle('on', on);
+      if (base === 0.5) button.hidden = !camera.hasUltra;
+      const text = on ? String(Math.round(value * 10) / 10).replace(/^0/, '') + '×' : base === 0.5 ? '.5' : String(base);
+      button.textContent = text;
+    });
+  }
+
+  // Go to a zoom value, changing lens when it crosses 1x on the back camera.
+  async function setZoom(value) {
+    const lens = value < 0.98 && camera.hasUltra ? 'ultra' : 'wide';
+    const digital = Math.min(MAX_ZOOM, Math.max(1, value / (lens === 'ultra' ? 0.5 : 1)));
+    if (lens !== camera.lens && camera.facing === 'environment') {
+      if (switching || recording) return showZoom();
+      switching = true;
+      canvas.classList.add('switching');
+      await run(() => camera.setLens(lens));
+      canvas.classList.remove('switching');
+      switching = false;
+      state.zoom = digital;
+    }
+    zoomTarget = digital;
+    showZoom();
+  }
+  zoomButtons.forEach((button) => button.addEventListener('click', () => setZoom(Number(button.dataset.zoom))));
+
+  // Two fingers on the picture pinch to zoom.
+  const fingers = new Map();
+  let pinch = null;
+  const spread = () => {
+    const [a, b] = Array.from(fingers.values());
+    return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  };
+
   canvas.addEventListener('pointerdown', (e) => {
-    if (gesture) return; // one finger on the picture; another may be holding the shutter
     canvas.setPointerCapture(e.pointerId);
-    gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, at: now(), target: target.slice() };
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     hint.classList.add('gone');
+    if (fingers.size === 2) {
+      if (gesture) { // it was the start of a pinch, not a drag
+        target[0] = gesture.target[0];
+        target[1] = gesture.target[1];
+        gesture = null;
+      }
+      const from = lensFactor() * zoomTarget;
+      pinch = { distance: spread(), from, value: from };
+      return;
+    }
+    if (fingers.size > 2) return;
+    gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, at: now(), target: target.slice() };
     last = 0;
     touch(e);
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (gesture && e.pointerId === gesture.id) touch(e);
+    const finger = fingers.get(e.pointerId);
+    if (!finger) return;
+    finger.x = e.clientX;
+    finger.y = e.clientY;
+    if (pinch && fingers.size === 2) {
+      const min = camera.hasUltra && !recording ? 0.5 : lensFactor();
+      pinch.value = Math.min(MAX_ZOOM * lensFactor(), Math.max(min, pinch.from * spread() / pinch.distance));
+      zoomTarget = Math.max(1, pinch.value / lensFactor());
+      showZoom(pinch.value);
+    } else if (gesture && e.pointerId === gesture.id) touch(e);
   });
-  canvas.addEventListener('pointerup', (e) => {
+  function lift(e, cancelled) {
+    if (!fingers.delete(e.pointerId)) return;
+    if (pinch && fingers.size < 2) {
+      const { value } = pinch;
+      pinch = null;
+      setZoom(value); // the lens only changes once the fingers are up
+    }
     if (!gesture || e.pointerId !== gesture.id) return;
     const dx = e.clientX - gesture.x;
     const dy = e.clientY - gesture.y;
-    if (now() - gesture.at < 0.4 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    if (!cancelled && now() - gesture.at < 0.4 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       target[0] = gesture.target[0]; // a swipe should not move the effect
       target[1] = gesture.target[1];
       select(state.filter + (dx < 0 ? 1 : -1));
     }
     gesture = null;
-  });
-  canvas.addEventListener('pointercancel', () => { gesture = null; });
+  }
+  canvas.addEventListener('pointerup', (e) => lift(e, false));
+  canvas.addEventListener('pointercancel', (e) => lift(e, true));
 
   // Shutter: tap = photo, hold = video. Then review, and discard or save.
   const HOLD_MS = 350;
@@ -532,6 +612,7 @@
     state.time = now();
     state.touch[0] += (target[0] - state.touch[0]) * 0.2; // smooth follow
     state.touch[1] += (target[1] - state.touch[1]) * 0.2;
+    state.zoom += (zoomTarget - state.zoom) * 0.35;
     state.press += ((gesture ? 1 : 0) - state.press) * 0.2;
     if (!pending && (!capturing || recording) && renderer.draw(video, state) && gif.active) {
       const done = gif.add(state.time);

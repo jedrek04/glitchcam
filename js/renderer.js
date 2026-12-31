@@ -198,7 +198,7 @@
       // "object-fit: cover" for the camera frame.
       const va = video.videoWidth / video.videoHeight;
       const ca = canvas.clientWidth / canvas.clientHeight;
-      gl.uniform2f(u.cover, va > ca ? ca / va : 1, va > ca ? 1 : va / ca);
+      gl.uniform2f(u.cover, (va > ca ? ca / va : 1) / state.zoom, (va > ca ? 1 : va / ca) / state.zoom);
       gl.uniform2f(u.res, width, height);
       gl.uniform1f(u.mirror, state.mirror ? 1 : 0);
       gl.uniform1f(u.time, state.time);
