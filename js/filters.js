@@ -40,7 +40,7 @@ window.GlitchFilters = [
     intensity: 0.7,
     shader: `
       vec3 filterColor(vec2 p) {
-        float k = u_intensity;
+        float k = u_intensity * 1.7;
         float t = u_time;
         float aspect = u_res.x / u_res.y;
 
@@ -63,7 +63,7 @@ window.GlitchFilters = [
           float r = length(d);
           float x = r - age * 0.45;
           float wave = sin(x * 55.0) * exp(-x * x * 90.0) * exp(-age * 1.6);
-          off += (d / (r + 0.001)) * wave * 0.05;
+          off += (d / (r + 0.001)) * wave * 0.08;
           glow += abs(wave);
         }
 
@@ -111,19 +111,21 @@ window.GlitchFilters = [
     id: 'kaleidoscope',
     name: 'Kaleidoscope',
     hint: 'Drag to explore the pattern',
-    intensity: 0.45,
+    intensity: 0.4,
     shader: `
       vec3 filterColor(vec2 p) {
+        float k = u_intensity;
         vec2 asp = vec2(u_res.x / u_res.y, 1.0);
-        vec2 d = (p - 0.5) * asp;
+        vec2 d = (p - u_touch) * asp;
         float r = length(d);
-        float slice = 6.28318 / (3.0 + floor(u_intensity * 9.0));
-        float a = atan(d.y, d.x) + u_time * 0.12;
-        a = abs(mod(a, slice) - slice * 0.5) + u_seed * 6.28318 + u_time * 0.05;
-        vec2 uv = u_touch + vec2(cos(a), sin(a)) * r / asp;
-        vec3 c = mirrored(uv);
-        c *= 1.0 + 0.12 * sin(r * 24.0 - u_time * 2.0);
-        return c;
+        // Few, wide mirrors, turning slowly. The middle stays real.
+        float slice = 6.28318 / (2.0 + floor(k * 4.0));
+        float a = atan(d.y, d.x);
+        float turn = u_seed * 6.28318 + u_time * 0.03;
+        float folded = abs(mod(a - turn + slice * 0.5, slice) - slice * 0.5) + turn;
+        vec3 mirror = mirrored(u_touch + vec2(cos(folded), sin(folded)) * r / asp);
+        float clear = mix(0.42, 0.14, k);
+        return mix(cam(p), mirror, smoothstep(clear - 0.06, clear + 0.06, r));
       }
     `
   },
@@ -136,9 +138,9 @@ window.GlitchFilters = [
       vec3 filterColor(vec2 p) {
         vec2 asp = vec2(u_res.x / u_res.y, 1.0);
         vec2 d = (p - u_touch) * asp;
-        float R = 0.24 + 0.05 * u_seed;
+        float R = 0.36 + 0.06 * u_seed;
         float t = length(d) / (R * (1.0 + 0.025 * sin(u_time * 4.0)));
-        float zoom = mix(1.0 - 0.68 * u_intensity, 1.0, smoothstep(0.0, 1.0, t));
+        float zoom = mix(1.0 - 0.78 * u_intensity, 1.0, smoothstep(0.0, 1.0, t));
         vec3 c = mirrored(u_touch + d * zoom / asp);
         float rim = exp(-pow((t - 0.93) / 0.05, 2.0));
         float shine = exp(-dot(d / R - vec2(-0.45, -0.55), d / R - vec2(-0.45, -0.55)) * 22.0);

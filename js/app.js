@@ -32,10 +32,13 @@
     return 'Could not start the camera (' + name + ').';
   }
 
+  const options = { timer: 0, flash: false, mirror: true };
+  const applyMirror = () => { state.mirror = camera.facing === 'user' && options.mirror; };
+
   async function run(action) {
     try {
       await action();
-      state.mirror = camera.facing === 'user';
+      applyMirror();
       overlay.classList.add('hidden');
     } catch (error) {
       console.error(error);
@@ -158,6 +161,7 @@
   let recording = null; // { startedAt, ticker }
   const gif = createGifCapture(canvas);
   let mode = 'camera';
+  let sequence = null; // a countdown or collage in progress
 
   function fileName(extension) {
     const d = new Date();
@@ -173,8 +177,9 @@
     hintTimer = setTimeout(() => hint.classList.add('gone'), 3500);
   }
 
-  function openReview(file) {
+  function openReview(file, sheetLayout = false) {
     pending = file;
+    review.classList.toggle('sheet', sheetLayout);
     const isVideo = file.type.startsWith('video/');
     const view = isVideo ? clip : shot;
     shot.hidden = isVideo;
@@ -217,30 +222,86 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
 
-  async function takePhoto() {
-    if (capturing || pending || !camera.live) return;
+  // One still frame, lit by the screen when the selfie flash is on.
+  async function snap() {
+    const lamp = options.flash && camera.facing === 'user';
+    if (lamp) {
+      $('lamp').classList.add('on');
+      await wait(400); // let the camera adjust its exposure
+    }
     capturing = true;
     try {
-      const flash = $('flash');
-      flash.classList.remove('go');
-      void flash.offsetWidth;
-      flash.classList.add('go');
-      const blob = await renderer.snapshot(video, state);
-      openReview(new File([blob], fileName('jpg'), { type: 'image/jpeg' }));
-    } catch (error) {
-      console.error(error);
+      if (!lamp) {
+        const flash = $('flash');
+        flash.classList.remove('go');
+        void flash.offsetWidth;
+        flash.classList.add('go');
+      }
+      return await renderer.snapshot(video, state);
+    } finally {
+      capturing = false;
+      $('lamp').classList.remove('on');
     }
-    capturing = false;
   }
 
-  const modeButtons = Array.from($('modes').children);
+  async function takePhoto() {
+    const blob = await snap();
+    openReview(new File([blob], fileName('jpg'), { type: 'image/jpeg' }));
+  }
+
+  // Two small pop-up menus beside the shutter.
+  const menus = [[$('modeButton'), $('modeMenu')], [$('timerButton'), $('timerMenu')]];
+  function closeMenus() {
+    menus.forEach(([button, menu]) => {
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    });
+  }
+  menus.forEach(([button, menu]) => button.addEventListener('click', () => {
+    const opening = menu.hidden;
+    closeMenus();
+    menu.hidden = !opening;
+    button.setAttribute('aria-expanded', String(opening));
+  }));
+  document.addEventListener('pointerdown', (e) => {
+    if (!menus.some(([button, menu]) => button.contains(e.target) || menu.contains(e.target))) closeMenus();
+  }, true);
+
+  const busy = () => !!(recording || gif.active || capturing || sequence);
+  const modeButtons = Array.from($('modeMenu').children);
   modeButtons.forEach((button) => button.addEventListener('click', () => {
-    if (recording || gif.active || capturing) return;
+    closeMenus();
+    if (busy()) return;
     mode = button.dataset.mode;
     modeButtons.forEach((b) => b.classList.toggle('on', b === button));
+    $('modeButton').querySelectorAll('[data-icon]').forEach((icon) => {
+      icon.toggleAttribute('hidden', icon.dataset.icon !== mode);
+    });
     shutter.setAttribute('aria-label', mode === 'camera' ? 'Tap for photo, hold for video' : `Record ${mode}`);
-    toast({ camera: 'Tap for a photo, hold for video', gif: 'Tap to record a 2.5 s GIF', boomerang: 'Tap, then move!' }[mode]);
+    toast({
+      camera: 'Tap for a photo, hold for video', gif: 'Tap to record a 2.5 s GIF',
+      boomerang: 'Tap, then move!', collage: 'Tap for 4 shots in a row'
+    }[mode]);
   }));
+
+  const timerButtons = Array.from($('timerMenu').querySelectorAll('[data-timer]'));
+  timerButtons.forEach((button) => button.addEventListener('click', () => {
+    options.timer = Number(button.dataset.timer);
+    timerButtons.forEach((b) => b.classList.toggle('on', b === button));
+    $('badge').hidden = !options.timer;
+    $('badge').textContent = options.timer;
+    closeMenus();
+  }));
+  $('flashToggle').addEventListener('click', () => {
+    options.flash = !options.flash;
+    $('flashToggle').classList.toggle('on', options.flash);
+    if (options.flash && camera.facing !== 'user') toast('Selfie flash works with the front camera');
+  });
+  $('mirrorToggle').addEventListener('click', () => {
+    options.mirror = !options.mirror;
+    $('mirrorToggle').classList.toggle('on', options.mirror);
+    applyMirror();
+  });
 
   // GIF and boomerang: tap to start; stops by itself (or on a second tap).
   function showStatus(text) {
@@ -279,10 +340,81 @@
     showStatus('');
   }
 
+  // Countdown before a shot. Resolves false if it was cancelled.
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function countdown(seconds, token) {
+    const box = $('countdown');
+    for (let left = seconds; left > 0 && sequence === token; left--) {
+      box.innerHTML = `<span>${left}</span>`;
+      box.hidden = false;
+      await wait(1000);
+    }
+    if (sequence === token || !sequence) box.hidden = true;
+    return sequence === token;
+  }
+
+  function cancelSequence() {
+    sequence = null;
+    $('countdown').hidden = true;
+    $('lamp').classList.remove('on');
+    showStatus('');
+  }
+
+  // Four photos in a 2x2 photo booth sheet.
+  async function collage(token) {
+    const shots = [];
+    for (let i = 0; i < 4; i++) {
+      showStatus(`${i + 1} / 4`);
+      if (i && !(await countdown(options.timer || 3, token))) return;
+      const blob = await snap();
+      if (sequence !== token) return;
+      shots.push(await createImageBitmap(blob));
+    }
+    const { width, height } = shots[0];
+    const w = Math.round(width / 2);
+    const h = Math.round(height / 2);
+    const gap = 24;
+    const sheet = document.createElement('canvas');
+    sheet.width = 2 * w + 3 * gap;
+    sheet.height = 2 * h + 3 * gap + 70;
+    const g = sheet.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, sheet.width, sheet.height);
+    shots.forEach((shotImage, i) => {
+      g.drawImage(shotImage, gap + (i % 2) * (w + gap), gap + Math.floor(i / 2) * (h + gap), w, h);
+    });
+    g.fillStyle = '#111';
+    g.font = '800 34px -apple-system, system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('GLITCHCAM', sheet.width / 2, sheet.height - 34);
+    const blob = await new Promise((resolve) => sheet.toBlob(resolve, 'image/jpeg', 0.92));
+    if (sequence === token) openReview(new File([blob], fileName('jpg'), { type: 'image/jpeg' }), true);
+  }
+
+  async function shoot() {
+    if (pending || capturing || !camera.live) return;
+    const token = sequence = {};
+    try {
+      if (await countdown(options.timer, token)) {
+        if (mode === 'camera') await takePhoto();
+        else if (mode === 'collage') await collage(token);
+        else startGif();
+      }
+    } catch (error) {
+      console.error(error);
+      toast('Something went wrong, try again');
+    }
+    if (sequence === token) {
+      sequence = null;
+      if (!gif.active && !capturing) showStatus('');
+    }
+  }
+
   function tapShutter() {
-    if (mode === 'camera') takePhoto();
-    else if (gif.active) finishGif();
-    else startGif();
+    closeMenus();
+    if (gif.active) finishGif();
+    else if (sequence) cancelSequence();
+    else shoot();
   }
 
   function showTimer(seconds) {
@@ -290,7 +422,8 @@
   }
 
   async function startRecording(held) {
-    if (recording || pending || !camera.live) return;
+    if (recording || pending || sequence || gif.active || !camera.live) return;
+    closeMenus();
     if (!recorder.supported) return toast('Video is not supported on this device');
     const mic = await recorder.openMic();
     if (press !== held) { // released while iOS was asking or the mic was starting
@@ -390,6 +523,7 @@
       press = null;
       stopRecording();
       cancelGif();
+      cancelSequence();
       camera.stop();
     } else run(() => camera.start());
   });
