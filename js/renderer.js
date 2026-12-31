@@ -232,7 +232,7 @@
       if (!still) {
         const gap = state.time - lastTick;
         const changed = state.filter !== current || state.mirror !== mirrored;
-        if (temporal && !changed && gap < STEP[temporal] * 0.8) return true; // canvas keeps the last frame
+        if (temporal && !changed && gap < STEP[temporal] * 0.8) return false; // nothing new; the canvas keeps the last frame
         if (changed || gap > 0.5) { // forget the past after a switch or a pause
           if (pair) pair.fresh = true;
           if (atlas) { atlas.head = -1; atlas.filled = 0; }

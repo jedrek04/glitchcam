@@ -156,6 +156,8 @@
   let capturing = false;
   let press = null; // the finger currently on the shutter
   let recording = null; // { startedAt, ticker }
+  const gif = createGifCapture(canvas);
+  let mode = 'camera';
 
   function fileName(extension) {
     const d = new Date();
@@ -231,6 +233,58 @@
     capturing = false;
   }
 
+  const modeButtons = Array.from($('modes').children);
+  modeButtons.forEach((button) => button.addEventListener('click', () => {
+    if (recording || gif.active || capturing) return;
+    mode = button.dataset.mode;
+    modeButtons.forEach((b) => b.classList.toggle('on', b === button));
+    shutter.setAttribute('aria-label', mode === 'camera' ? 'Tap for photo, hold for video' : `Record ${mode}`);
+    toast({ camera: 'Tap for a photo, hold for video', gif: 'Tap to record a 2.5 s GIF', boomerang: 'Tap, then move!' }[mode]);
+  }));
+
+  // GIF and boomerang: tap to start; stops by itself (or on a second tap).
+  function showStatus(text) {
+    $('elapsed').textContent = text || '';
+    $('brand').hidden = !!text;
+    $('timer').hidden = !text;
+  }
+
+  function startGif() {
+    if (pending || capturing || !camera.live) return;
+    gif.begin(mode);
+    shutter.classList.add('recording');
+    showStatus('0%');
+  }
+
+  async function finishGif() {
+    if (!gif.active) return;
+    capturing = true;
+    shutter.classList.remove('recording');
+    showStatus('Making GIF…');
+    try {
+      const blob = await gif.encode((p) => showStatus(`Making GIF… ${Math.round(p * 100)}%`));
+      openReview(new File([blob], fileName('gif'), { type: 'image/gif' }));
+    } catch (error) {
+      console.error(error);
+      toast(error.message === 'Too short' ? 'Too short, try again' : 'Could not make the GIF');
+    }
+    showStatus('');
+    capturing = false;
+  }
+
+  function cancelGif() {
+    if (!gif.active) return;
+    gif.cancel();
+    shutter.classList.remove('recording');
+    showStatus('');
+  }
+
+  function tapShutter() {
+    if (mode === 'camera') takePhoto();
+    else if (gif.active) finishGif();
+    else startGif();
+  }
+
   function showTimer(seconds) {
     $('elapsed').textContent = `0:${String(Math.floor(seconds)).padStart(2, '0')}`;
   }
@@ -289,7 +343,7 @@
     clearTimeout(timer);
     press = null;
     if (recording) stopRecording();
-    else if (!held && !cancelled) takePhoto();
+    else if (!held && !cancelled) tapShutter();
   }
 
   shutter.addEventListener('pointerdown', (e) => {
@@ -297,6 +351,7 @@
     shutter.setPointerCapture(e.pointerId);
     const current = { id: e.pointerId, held: false };
     current.timer = setTimeout(() => {
+      if (mode !== 'camera') return; // a long press is just a tap here
       current.held = true;
       startRecording(current);
     }, HOLD_MS);
@@ -304,7 +359,7 @@
   });
   shutter.addEventListener('pointerup', (e) => release(e, false));
   shutter.addEventListener('pointercancel', (e) => release(e, true));
-  shutter.addEventListener('click', (e) => { if (e.detail === 0) takePhoto(); }); // keyboard
+  shutter.addEventListener('click', (e) => { if (e.detail === 0) tapShutter(); }); // keyboard
   shutter.addEventListener('contextmenu', (e) => e.preventDefault());
 
   $('discard').addEventListener('click', closeReview);
@@ -334,6 +389,7 @@
     if (document.hidden) {
       press = null;
       stopRecording();
+      cancelGif();
       camera.stop();
     } else run(() => camera.start());
   });
@@ -343,7 +399,11 @@
     state.touch[0] += (target[0] - state.touch[0]) * 0.2; // smooth follow
     state.touch[1] += (target[1] - state.touch[1]) * 0.2;
     state.press += ((gesture ? 1 : 0) - state.press) * 0.2;
-    if (!pending && (!capturing || recording)) renderer.draw(video, state);
+    if (!pending && (!capturing || recording) && renderer.draw(video, state) && gif.active) {
+      const done = gif.add(state.time);
+      showStatus(`${Math.round(Math.min(done, 1) * 100)}%`);
+      if (done >= 1) finishGif();
+    }
     requestAnimationFrame(frame);
   }
   select(0);
