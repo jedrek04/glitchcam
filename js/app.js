@@ -121,7 +121,7 @@
     }
   }
   canvas.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary) return;
+    if (gesture) return; // one finger on the picture; another may be holding the shutter
     canvas.setPointerCapture(e.pointerId);
     gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, at: now(), target: target.slice() };
     hint.classList.add('gone');
@@ -144,25 +144,66 @@
   });
   canvas.addEventListener('pointercancel', () => { gesture = null; });
 
-  // Photo: capture, review, then discard or save.
+  // Shutter: tap = photo, hold = video. Then review, and discard or save.
+  const HOLD_MS = 350;
+  const MAX_SECONDS = 30;
+  const shutter = $('shutter');
   const review = $('review');
   const shot = $('shot');
-  let photo = null;
+  const clip = $('clip');
+  const recorder = createRecorder(canvas);
+  let pending = null; // the photo or video waiting for Discard / Save
   let capturing = false;
+  let press = null; // the finger currently on the shutter
+  let recording = null; // { startedAt, ticker }
 
-  function fileName() {
+  function fileName(extension) {
     const d = new Date();
     const two = (n) => String(n).padStart(2, '0');
     return `glitchcam-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}` +
-      `-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.jpg`;
+      `-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.${extension}`;
+  }
+
+  function toast(text) {
+    hint.textContent = text;
+    hint.classList.remove('gone');
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => hint.classList.add('gone'), 3500);
+  }
+
+  function openReview(file) {
+    pending = file;
+    const isVideo = file.type.startsWith('video/');
+    const view = isVideo ? clip : shot;
+    shot.hidden = isVideo;
+    clip.hidden = !isVideo;
+    view.src = URL.createObjectURL(file);
+    review.hidden = false;
+    if (isVideo) {
+      clip.muted = false;
+      clip.play().catch(() => { // iOS may refuse sound without a tap
+        clip.muted = true;
+        clip.play().catch(console.error);
+      });
+    }
   }
 
   function closeReview() {
     review.hidden = true;
-    URL.revokeObjectURL(shot.src);
-    shot.removeAttribute('src');
-    photo = null;
+    clip.pause();
+    for (const view of [shot, clip]) {
+      if (view.src) URL.revokeObjectURL(view.src);
+      view.removeAttribute('src');
+    }
+    clip.load();
+    pending = null;
   }
+
+  // Tapping the clip switches its sound on and off.
+  clip.addEventListener('click', () => {
+    clip.muted = !clip.muted;
+    clip.play().catch(console.error);
+  });
 
   function download(file) {
     const link = document.createElement('a');
@@ -174,8 +215,8 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   }
 
-  $('shutter').addEventListener('click', async () => {
-    if (capturing || photo || !camera.live) return;
+  async function takePhoto() {
+    if (capturing || pending || !camera.live) return;
     capturing = true;
     try {
       const flash = $('flash');
@@ -183,32 +224,106 @@
       void flash.offsetWidth;
       flash.classList.add('go');
       const blob = await renderer.snapshot(video, state);
-      photo = new File([blob], fileName(), { type: 'image/jpeg' });
-      shot.src = URL.createObjectURL(photo);
-      review.hidden = false;
+      openReview(new File([blob], fileName('jpg'), { type: 'image/jpeg' }));
     } catch (error) {
       console.error(error);
     }
     capturing = false;
+  }
+
+  function showTimer(seconds) {
+    $('elapsed').textContent = `0:${String(Math.floor(seconds)).padStart(2, '0')}`;
+  }
+
+  async function startRecording(held) {
+    if (recording || pending || !camera.live) return;
+    if (!recorder.supported) return toast('Video is not supported on this device');
+    const mic = await recorder.openMic();
+    if (press !== held) { // released while iOS was asking or the mic was starting
+      recorder.closeMic();
+      return toast(mic ? 'Hold the button to record' : 'No microphone. Hold to record without sound');
+    }
+    try {
+      recorder.start();
+    } catch (error) {
+      console.error(error);
+      recorder.closeMic();
+      return toast('Could not start recording');
+    }
+    if (!mic) toast('Recording without sound');
+    const startedAt = now();
+    recording = {
+      startedAt,
+      ticker: setInterval(() => {
+        showTimer(now() - startedAt);
+        if (now() - startedAt >= MAX_SECONDS) stopRecording();
+      }, 200)
+    };
+    showTimer(0);
+    $('brand').hidden = true;
+    $('timer').hidden = false;
+    shutter.classList.add('recording');
+  }
+
+  async function stopRecording() {
+    if (!recording) return;
+    clearInterval(recording.ticker);
+    recording = null;
+    shutter.classList.remove('recording');
+    $('timer').hidden = true;
+    $('brand').hidden = false;
+    capturing = true;
+    try {
+      const { blob, extension } = await recorder.stop();
+      openReview(new File([blob], fileName(extension), { type: blob.type }));
+    } catch (error) {
+      console.error(error);
+      toast('Recording failed');
+    }
+    capturing = false;
+  }
+
+  function release(e, cancelled) {
+    if (!press || e.pointerId !== press.id) return;
+    const { timer, held } = press;
+    clearTimeout(timer);
+    press = null;
+    if (recording) stopRecording();
+    else if (!held && !cancelled) takePhoto();
+  }
+
+  shutter.addEventListener('pointerdown', (e) => {
+    if (press || capturing || pending) return;
+    shutter.setPointerCapture(e.pointerId);
+    const current = { id: e.pointerId, held: false };
+    current.timer = setTimeout(() => {
+      current.held = true;
+      startRecording(current);
+    }, HOLD_MS);
+    press = current;
   });
+  shutter.addEventListener('pointerup', (e) => release(e, false));
+  shutter.addEventListener('pointercancel', (e) => release(e, true));
+  shutter.addEventListener('click', (e) => { if (e.detail === 0) takePhoto(); }); // keyboard
+  shutter.addEventListener('contextmenu', (e) => e.preventDefault());
 
   $('discard').addEventListener('click', closeReview);
 
   // The file is ready beforehand: Safari only opens the share sheet straight from a tap.
   $('save').addEventListener('click', async () => {
-    if (!photo) return;
-    const data = { files: [photo] };
+    if (!pending) return;
+    const data = { files: [pending] };
     if (navigator.canShare && navigator.canShare(data)) {
       try {
         await navigator.share(data);
         closeReview();
         return;
       } catch (error) {
-        if (error.name === 'AbortError') return; // sheet dismissed, keep the photo
+        if (error.name === 'AbortError') return; // sheet dismissed, keep the file
         console.error(error);
       }
     }
-    download(photo);
+    download(pending);
     closeReview();
   });
 
@@ -216,8 +331,11 @@
 
   // iOS may freeze or kill the stream while the app is in the background.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) camera.stop();
-    else run(() => camera.start());
+    if (document.hidden) {
+      press = null;
+      stopRecording();
+      camera.stop();
+    } else run(() => camera.start());
   });
 
   function frame() {
@@ -225,10 +343,11 @@
     state.touch[0] += (target[0] - state.touch[0]) * 0.2; // smooth follow
     state.touch[1] += (target[1] - state.touch[1]) * 0.2;
     state.press += ((gesture ? 1 : 0) - state.press) * 0.2;
-    if (!photo && !capturing) renderer.draw(video, state);
+    if (!pending && (!capturing || recording)) renderer.draw(video, state);
     requestAnimationFrame(frame);
   }
   select(0);
+  toast('Tap for a photo, hold for video');
   requestAnimationFrame(frame);
   run(() => camera.start());
 })();

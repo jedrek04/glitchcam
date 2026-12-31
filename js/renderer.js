@@ -243,8 +243,8 @@
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-      const w = Math.round(canvas.clientWidth * dpr);
-      const h = Math.round(canvas.clientHeight * dpr);
+      const w = Math.round(canvas.clientWidth * dpr) & ~1; // even, for the video encoder
+      const h = Math.round(canvas.clientHeight * dpr) & ~1;
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;

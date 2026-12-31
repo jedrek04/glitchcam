@@ -1,6 +1,6 @@
 // Each filter is a fragment shader body. It gets `p` (screen position, 0..1,
 // origin top-left) and reads the camera through cam(p).
-// A filter may also have a `texture` painted on a 2D canvas (glyphs, captions),
+// A filter may also have a `texture` painted on a 2D canvas (captions),
 // available in the shader as u_extra. It is repainted when key() changes.
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -28,22 +28,6 @@ const vhsCaption = {
     g.fillText('PLAY \u25B6', w * 0.07, h * 0.15);
     g.textAlign = 'right';
     vhsStamp().forEach((line, i) => g.fillText(line, w * 0.93, h * 0.15 + i * size * 1.25));
-    return canvas;
-  }
-};
-
-const matrixGlyphs = {
-  key: () => 'glyphs',
-  paint() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 16 * 32;
-    canvas.height = 48;
-    const g = canvas.getContext('2d');
-    g.font = 'bold 32px Menlo, monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = '#fff';
-    Array.from('01ｱｳｴｵｶｷｸﾊﾐﾋﾓ:=*+').slice(0, 16).forEach((ch, i) => g.fillText(ch, i * 32 + 16, 24));
     return canvas;
   }
 };
@@ -233,68 +217,6 @@ window.GlitchFilters = [
     `
   },
   {
-    id: 'matrix',
-    name: 'Matrix ASCII',
-    hint: 'Touch to peek at reality',
-    intensity: 0.5,
-    texture: matrixGlyphs,
-    shader: `
-      vec3 filterColor(vec2 p) {
-        float cols = floor(34.0 + 46.0 * u_intensity);
-        vec2 grid = vec2(cols, floor(cols * u_res.y / u_res.x / 1.5));
-        vec2 cell = floor(p * grid);
-        vec2 local = fract(p * grid);
-        float light = dot(cam((cell + 0.5) / grid), vec3(0.299, 0.587, 0.114));
-
-        float column = hash(vec2(cell.x, u_seed * 13.0 + 1.0));
-        float fall = fract(cell.y / grid.y - u_time * (0.12 + 0.3 * column) - column * 7.0);
-        float rain = pow(fall, 6.0);
-        float flip = floor(u_time * (1.0 + 5.0 * hash(cell)) + hash(cell.yx) * 16.0);
-        float index = floor(hash(cell + flip * 0.37) * 16.0);
-        float ink = texture2D(u_extra, vec2((index + local.x) / 16.0, local.y)).a;
-
-        float level = smoothstep(0.04, 0.9, light);
-        vec3 c = vec3(0.1, 1.0, 0.4) * ink * (level * 1.25 + rain * 0.6);
-        c += vec3(0.7, 1.0, 0.8) * ink * step(0.93, fall);
-        c += vec3(0.0, 0.14, 0.05) * level;
-
-        float r = length((p - u_touch) * vec2(u_res.x / u_res.y, 1.0));
-        float open = 0.17 * u_press;
-        return mix(cam(p), c, smoothstep(open - 0.03, open + 0.001, r));
-      }
-    `
-  },
-  {
-    id: 'pixel-sort',
-    name: 'Pixel Sort',
-    hint: 'Strength changes what starts to drip',
-    intensity: 0.6,
-    shader: `
-      vec3 filterColor(vec2 p) {
-        float k = u_intensity;
-        // Mostly drips down; some dice rolls turn it sideways.
-        vec2 dir = u_seed > 0.66 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-        float lane = floor(dot(p * u_res, dir.yx) / 3.0);
-        float len = (0.08 + 0.34 * k) * (0.35 + 0.65 * noise(vec2(lane * 0.21, u_time * 0.4)));
-        float threshold = mix(0.85, 0.35, k);
-        vec3 weights = vec3(0.299, 0.587, 0.114);
-
-        vec3 c = cam(p);
-        float best = dot(c, weights);
-        for (int i = 1; i <= 32; i++) {
-          float f = float(i) / 32.0;
-          vec3 s = cam(p - dir * len * f);
-          float l = dot(s, weights);
-          if (l > threshold && l - f * 0.25 > best) {
-            best = l - f * 0.25;
-            c = mix(s, s * vec3(1.15, 0.75, 1.35), f);
-          }
-        }
-        return c;
-      }
-    `
-  },
-  {
     id: 'thermal',
     name: 'Thermal',
     hint: 'Hold your finger to heat things up',
@@ -383,37 +305,6 @@ window.GlitchFilters = [
     `
   },
   {
-    id: 'comic-pop',
-    name: 'Comic Pop',
-    hint: 'Strength changes the dot size',
-    intensity: 0.45,
-    shader: `
-      float light(vec2 p) { return dot(cam(p), vec3(0.299, 0.587, 0.114)); }
-      vec3 filterColor(vec2 p) {
-        vec3 base = cam(p);
-        // Flat, punchy colours.
-        float grey = dot(base, vec3(0.299, 0.587, 0.114));
-        vec3 c = clamp(mix(vec3(grey), base, 1.7), 0.0, 1.0);
-        c = floor(c * 4.0 + 0.5) / 4.0;
-
-        // Halftone dots on a rotated grid, bigger where it is darker.
-        float size = u_res.x / mix(130.0, 48.0, u_intensity);
-        vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * (p * u_res) / size;
-        float dist = length(fract(q) - 0.5);
-        float radius = 0.62 * sqrt(1.0 - grey);
-        float dotMask = 1.0 - smoothstep(radius - 0.08, radius + 0.08, dist);
-        c = mix(c * 1.12 + 0.06, c * 0.45, dotMask);
-
-        // Ink outlines.
-        vec2 o = 2.5 / u_res;
-        float gx = light(p + vec2(o.x, 0.0)) - light(p - vec2(o.x, 0.0));
-        float gy = light(p + vec2(0.0, o.y)) - light(p - vec2(0.0, o.y));
-        c *= 1.0 - smoothstep(0.1, 0.24, length(vec2(gx, gy)));
-        return c;
-      }
-    `
-  },
-  {
     id: 'echo-trails',
     name: 'Echo Trails',
     hint: 'Move! Longer trails with more strength',
@@ -449,43 +340,6 @@ window.GlitchFilters = [
         float d = u_seed > 0.66 ? away.x : away.y; // some dice rolls slice sideways
         float ago = clamp(d * 1.7, 0.0, 1.0) * (6.0 + 33.0 * u_intensity);
         return mix(past(p, ago), past(p, ago + 1.0), fract(ago));
-      }
-    `
-  },
-  {
-    id: 'datamosh',
-    name: 'Datamosh',
-    hint: 'Move your head. Touch to repair',
-    intensity: 0.7,
-    temporal: 'feedback',
-    shader: `
-      float light(vec2 p) { return dot(cam(p), vec3(0.299, 0.587, 0.114)); }
-      vec4 filterPixel(vec2 p) {
-        vec3 now = cam(p);
-        float y = dot(now, vec3(0.299, 0.587, 0.114));
-        if (u_fresh > 0.5) return vec4(now, y);
-
-        vec2 asp = vec2(u_res.x / u_res.y, 1.0);
-        vec2 blocks = vec2(28.0, floor(28.0 / asp.x));
-        vec2 block = floor(p * blocks);
-        vec2 mid = (block + 0.5) / blocks;
-
-        // Rough optical flow for this block, like a video codec's motion vector.
-        float e = 0.02;
-        vec2 g = vec2(light(mid + vec2(e, 0.0)) - light(mid - vec2(e, 0.0)),
-                      light(mid + vec2(0.0, e)) - light(mid - vec2(0.0, e)));
-        float change = light(mid) - prev(mid).a;
-        vec2 flow = -change * g * (2.0 * e) / (dot(g, g) + 0.012);
-        flow += (vec2(hash(block), hash(block.yx + 3.0)) - 0.5) * 0.05 * step(0.04, abs(change));
-
-        vec3 c = prev(p - flow * (0.8 + 1.4 * u_intensity)).rgb;
-        c = mix(c, now, 0.006 + 0.05 * (1.0 - u_intensity));
-
-        float keyframe = step(1.0 - 0.004 - 0.02 * (1.0 - u_intensity),
-                              hash(block + floor(u_time * 6.0) * 7.1 + u_seed));
-        float finger = 1.0 - smoothstep(0.08, 0.14, length((p - u_touch) * asp));
-        c = mix(c, now, max(keyframe, finger * u_press));
-        return vec4(c, y);
       }
     `
   },

@@ -118,7 +118,19 @@ html, body {
   touch-action: manipulation;
   transition: transform .15s ease;
 }
+.shutter { touch-action: none; }
 .shutter:active { transform: scale(.9); }
+.shutter.recording {
+  transform: scale(1.18);
+  background: #ff2d55;
+  box-shadow: inset 0 0 0 14px rgba(0, 0, 0, .35), 0 0 0 0 rgba(255, 45, 85, .7);
+  animation: pulse 1.2s ease-out infinite;
+}
+@keyframes pulse { to { box-shadow: inset 0 0 0 14px rgba(0, 0, 0, .35), 0 0 0 18px rgba(255, 45, 85, 0); } }
+
+.timer { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.timer[hidden], #brand[hidden] { display: none; }
+.timer i { width: 10px; height: 10px; border-radius: 50%; background: #ff2d55; }
 
 .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 .flash.go { animation: flash .4s ease-out; }
@@ -127,7 +139,9 @@ html, body {
 .review { position: fixed; inset: 0; background: #000; animation: fade .3s ease; }
 .review[hidden] { display: none; }
 @keyframes fade { from { opacity: 0; } }
-.review img { width: 100%; height: 100%; object-fit: contain; -webkit-touch-callout: default; }
+.review img, .review video { width: 100%; height: 100%; object-fit: contain; }
+.review img { -webkit-touch-callout: default; }
+.review [hidden] { display: none; }
 .actions {
   position: absolute;
   left: 22px; right: 22px;
