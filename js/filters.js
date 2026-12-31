@@ -48,6 +48,19 @@ window.GlitchFilters = [
     shader: 'vec3 filterColor(vec2 p) { return cam(p); }'
   },
   {
+    id: 'mono',
+    name: 'Mono',
+    hint: 'Strength changes the contrast',
+    intensity: 0.4,
+    shader: `
+      vec3 filterColor(vec2 p) {
+        float grey = dot(cam(p), vec3(0.299, 0.587, 0.114));
+        float punch = (grey - 0.5) * (1.0 + 1.2 * u_intensity) + 0.5;
+        return vec3(clamp(punch, 0.0, 1.0));
+      }
+    `
+  },
+  {
     id: 'liquid-melt',
     name: 'Liquid Melt',
     hint: 'Drag your finger to make waves',

@@ -34,7 +34,6 @@ html, body {
 }
 
 .pill { padding: 9px 18px; border-radius: 999px; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
-.pill b { font-weight: 800; color: #9ff6ff; }
 
 .top {
   position: fixed;
@@ -192,7 +191,7 @@ html, body {
 @keyframes pulse { to { box-shadow: inset 0 0 0 14px rgba(0, 0, 0, .35), 0 0 0 18px rgba(255, 45, 85, 0); } }
 
 .timer { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
-.timer[hidden], #brand[hidden] { display: none; }
+.timer[hidden] { display: none; }
 .timer i { width: 10px; height: 10px; border-radius: 50%; background: #ff2d55; }
 
 .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }

@@ -387,7 +387,6 @@
   // GIF and boomerang: tap to start; stops by itself (or on a second tap).
   function showStatus(text) {
     $('elapsed').textContent = text || '';
-    $('brand').hidden = !!text;
     $('timer').hidden = !text;
   }
 
@@ -531,7 +530,6 @@
       }, 200)
     };
     showTimer(0);
-    $('brand').hidden = true;
     $('timer').hidden = false;
     shutter.classList.add('recording');
   }
@@ -542,7 +540,6 @@
     recording = null;
     shutter.classList.remove('recording');
     $('timer').hidden = true;
-    $('brand').hidden = false;
     capturing = true;
     try {
       const { blob, extension } = await recorder.stop();
