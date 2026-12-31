@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <video id="video" playsinline muted autoplay></video>
@@ -23,11 +23,23 @@
   </header>
 
   <footer class="bottom">
-    <p id="hint" class="hint">Drag your finger to make waves</p>
+    <p id="hint" class="hint"></p>
+    <div class="label">
+      <div id="filterName" class="pill glass"></div>
+      <div id="dots" class="dots"></div>
+    </div>
+    <div class="slider glass">
+      <input id="intensity" type="range" min="0" max="100" value="70" aria-label="Effect strength">
+    </div>
     <div class="dock">
-      <span class="slot"></span>
-      <div id="filterName" class="pill glass filter">Liquid Melt</div>
-      <button id="flip" class="round glass slot" type="button" aria-label="Switch camera">
+      <button id="dice" class="round glass side" type="button" aria-label="Random effect">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="4.5"/>
+          <path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" stroke-width="2.8"/>
+        </svg>
+      </button>
+      <button id="shutter" class="shutter" type="button" aria-label="Take photo"></button>
+      <button id="flip" class="round glass side" type="button" aria-label="Switch camera">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M20 11a8 8 0 0 0-14-4.5L4 9"/><path d="M4 4v5h5"/>
           <path d="M4 13a8 8 0 0 0 14 4.5L20 15"/><path d="M20 20v-5h-5"/>
@@ -35,6 +47,16 @@
       </button>
     </div>
   </footer>
+
+  <div id="flash" class="flash"></div>
+
+  <div id="review" class="review" hidden>
+    <img id="shot" alt="Your photo">
+    <div class="actions">
+      <button id="discard" class="action glass" type="button">Discard</button>
+      <button id="save" class="action primary" type="button">Save</button>
+    </div>
+  </div>
 
   <div id="overlay" class="overlay">
     <div class="card glass">
@@ -44,9 +66,9 @@
     </div>
   </div>
 
-  <script src="js/filters.js?v=1"></script>
-  <script src="js/renderer.js?v=1"></script>
-  <script src="js/camera.js?v=1"></script>
-  <script src="js/app.js?v=1"></script>
+  <script src="js/filters.js?v=2"></script>
+  <script src="js/renderer.js?v=2"></script>
+  <script src="js/camera.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
 </body>
 </html>

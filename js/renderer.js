@@ -18,12 +18,18 @@
     uniform float u_mirror;
     uniform float u_time;
     uniform float u_intensity;
+    uniform float u_seed;
+    uniform vec2 u_touch;
     uniform vec3 u_drops[8];
 
     vec3 cam(vec2 p) {
       p = clamp(p, 0.0, 1.0);
       if (u_mirror > 0.5) p.x = 1.0 - p.x;
       return texture2D(u_tex, (p - 0.5) * u_cover + 0.5).rgb;
+    }
+    // Like cam(), but reflects at the edges instead of smearing them.
+    vec3 mirrored(vec2 p) {
+      return cam(1.0 - abs(mod(p, 2.0) - 1.0));
     }
     float hash(vec2 p) {
       p = fract(p * vec2(123.34, 456.21));
@@ -52,70 +58,81 @@
     return shader;
   }
 
-  window.createRenderer = function (canvas, filter) {
+  window.createRenderer = function (canvas, filters) {
     const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
     if (!gl) throw new Error('WebGL is not available on this device.');
 
-    let program, uniforms;
+    let programs;
 
-    function init() {
-      program = gl.createProgram();
+    function build(filter) {
+      const program = gl.createProgram();
       gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX));
       gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, COMMON + filter.shader + MAIN));
+      gl.bindAttribLocation(program, 0, 'a_pos');
       gl.linkProgram(program);
-      gl.useProgram(program);
+      const uniforms = {};
+      for (const name of ['res', 'cover', 'mirror', 'time', 'intensity', 'seed', 'touch', 'drops']) {
+        uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
+      }
+      return { program, uniforms };
+    }
 
-      const buffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    function init() {
+      programs = filters.map(build); // All up front, so swiping never stutters.
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      const pos = gl.getAttribLocation(program, 'a_pos');
-      gl.enableVertexAttribArray(pos);
-      gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-      uniforms = {};
-      for (const name of ['res', 'cover', 'mirror', 'time', 'intensity', 'drops']) {
-        uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
-      }
     }
 
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
     canvas.addEventListener('webglcontextrestored', init);
     init();
 
-    function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function draw(video, state, maxDpr = 2) {
+      if (gl.isContextLost() || video.readyState < 2 || !video.videoWidth) return false;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const w = Math.round(canvas.clientWidth * dpr);
       const h = Math.round(canvas.clientHeight * dpr);
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
       }
-    }
-
-    function draw(video, state) {
-      if (gl.isContextLost() || video.readyState < 2 || !video.videoWidth) return;
-      resize();
-      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.viewport(0, 0, w, h);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
 
+      const { program, uniforms } = programs[state.filter];
+      gl.useProgram(program);
       // "object-fit: cover" for the camera frame.
       const va = video.videoWidth / video.videoHeight;
-      const ca = canvas.width / canvas.height;
+      const ca = w / h;
       gl.uniform2f(uniforms.cover, va > ca ? ca / va : 1, va > ca ? 1 : va / ca);
-      gl.uniform2f(uniforms.res, canvas.width, canvas.height);
+      gl.uniform2f(uniforms.res, w, h);
       gl.uniform1f(uniforms.mirror, state.mirror ? 1 : 0);
       gl.uniform1f(uniforms.time, state.time);
       gl.uniform1f(uniforms.intensity, state.intensity);
+      gl.uniform1f(uniforms.seed, state.seed);
+      gl.uniform2fv(uniforms.touch, state.touch);
       gl.uniform3fv(uniforms.drops, state.drops);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return true;
     }
 
-    return { draw };
+    // One sharper frame for a photo. toBlob copies the pixels right away.
+    function snapshot(video, state) {
+      return new Promise((resolve, reject) => {
+        if (!draw(video, state, 3)) return reject(new Error('Camera not ready'));
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Empty photo'))), 'image/jpeg', 0.92);
+      });
+    }
+
+    return { draw, snapshot };
   };
 })();
