@@ -1,8 +1,38 @@
 # Glitchcam
 
-A weird camera web app for iPhone Safari. Plain HTML, CSS, JavaScript and WebGL, no build step.
-Everything runs on the device.
+A weird camera web app for iPhone Safari.
 
-Live: https://glitchcam.jedrek.dev/
+**Try it: https://glitchcam.jedrek.dev**
 
-Deploy: GitHub Pages, "Deploy from a branch", `main` / `(root)`.
+To install: open the link in Safari, tap **Share**, then **Add to Home Screen**.
+
+## Features
+
+- 12 live filters: Liquid Melt, Black Hole, Kaleidoscope, Bubble Head, RGB Glitch, VHS 1999,
+  Thermal, Acid Trip, Neon Edges, Echo Trails, Time Slit, Tiny Clones
+- Photo, video with sound (up to 30 s), GIF, boomerang and 4-shot collage
+- Front and back camera, 3 s / 10 s timer, selfie flash, mirror toggle
+- Preview every capture, then **Discard** or **Save** (through the iOS share sheet)
+
+## Controls
+
+| Gesture | Action |
+| --- | --- |
+| Swipe left or right | Change filter |
+| Drag on the picture | Bend the effect |
+| Slider | Effect strength |
+| Dice | Random filter and settings |
+| Tap the shutter | Photo |
+| Hold the shutter | Video |
+
+## Tech
+
+Plain HTML, CSS, JavaScript and WebGL. No build step and no libraries.
+Everything runs on the device, and nothing is uploaded.
+
+To run it locally, serve the folder (for example `python3 -m http.server`) and open
+`http://localhost:8000`. The camera needs HTTPS or localhost.
+
+## Deploy
+
+GitHub Pages, "Deploy from a branch", `main` / `(root)`. The custom domain is set in `CNAME`.
