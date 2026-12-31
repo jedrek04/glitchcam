@@ -12,6 +12,12 @@ html, body {
   -webkit-touch-callout: none;
 }
 
+/* iOS 26 Home Screen apps get a layout box that is short by the status bar,
+   which cuts off the bottom. 100vh (not 100%) makes iOS use the whole screen. */
+@media (display-mode: standalone) {
+  html, body { height: 100vh; }
+}
+
 /* Kept rendered (not display:none) so iOS keeps delivering frames. */
 #video { position: fixed; top: 0; left: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 

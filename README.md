@@ -8,6 +8,7 @@ To install: open the link in Safari, tap **Share**, then **Add to Home Screen**.
 
 ## Features
 
+- Works offline and starts instantly, even on a weak connection
 - A plain camera mode, plus 13 live filters: Mono, Liquid Melt, Black Hole, Kaleidoscope, Bubble Head, RGB Glitch, VHS 1999,
   Thermal, Acid Trip, Neon Edges, Echo Trails, Time Slit, Tiny Clones
 - Photo, video with sound (up to 30 s), GIF, boomerang and 4-shot collage
@@ -38,3 +39,5 @@ To run it locally, serve the folder (for example `python3 -m http.server`) and o
 ## Deploy
 
 GitHub Pages, "Deploy from a branch", `main` / `(root)`. The custom domain is set in `CNAME`.
+
+After changing any app file, bump `VERSION` in `sw.js`, or installed apps keep the old copy.

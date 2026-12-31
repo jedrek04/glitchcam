@@ -629,6 +629,9 @@
     }
     requestAnimationFrame(frame);
   }
+  // Offline support. Failing is fine: the app then just loads from the network.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);
+
   select(0);
   toast('Tap for a photo, hold for video');
   requestAnimationFrame(frame);
