@@ -13,6 +13,7 @@
     precision highp float;
     varying vec2 v_pos;
     uniform sampler2D u_tex;
+    uniform sampler2D u_extra;
     uniform vec2 u_res;
     uniform vec2 u_cover;
     uniform float u_mirror;
@@ -20,6 +21,7 @@
     uniform float u_intensity;
     uniform float u_seed;
     uniform vec2 u_touch;
+    uniform float u_press;
     uniform vec3 u_drops[8];
 
     vec3 cam(vec2 p) {
@@ -71,10 +73,38 @@
       gl.bindAttribLocation(program, 0, 'a_pos');
       gl.linkProgram(program);
       const uniforms = {};
-      for (const name of ['res', 'cover', 'mirror', 'time', 'intensity', 'seed', 'touch', 'drops']) {
+      for (const name of ['res', 'cover', 'mirror', 'time', 'intensity', 'seed', 'touch', 'press', 'drops']) {
         uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
       }
-      return { program, uniforms };
+      gl.useProgram(program);
+      gl.uniform1i(gl.getUniformLocation(program, 'u_extra'), 1);
+      return { filter, program, uniforms, extra: null, key: null };
+    }
+
+    function createTexture(unit) {
+      const texture = gl.createTexture();
+      gl.activeTexture(unit);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return texture;
+    }
+
+    // Unit 1 holds the filter's own painted texture, unit 0 the camera.
+    function bindExtra(entry) {
+      const source = entry.filter.texture;
+      if (!source) return;
+      gl.activeTexture(gl.TEXTURE1);
+      if (!entry.extra) entry.extra = createTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, entry.extra);
+      const key = source.key();
+      if (key !== entry.key) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source.paint());
+        entry.key = key;
+      }
+      gl.activeTexture(gl.TEXTURE0);
     }
 
     function init() {
@@ -85,11 +115,7 @@
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      createTexture(gl.TEXTURE0);
     }
 
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
@@ -108,8 +134,10 @@
       gl.viewport(0, 0, w, h);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
 
-      const { program, uniforms } = programs[state.filter];
+      const entry = programs[state.filter];
+      const { program, uniforms } = entry;
       gl.useProgram(program);
+      bindExtra(entry);
       // "object-fit: cover" for the camera frame.
       const va = video.videoWidth / video.videoHeight;
       const ca = w / h;
@@ -120,6 +148,7 @@
       gl.uniform1f(uniforms.intensity, state.intensity);
       gl.uniform1f(uniforms.seed, state.seed);
       gl.uniform2fv(uniforms.touch, state.touch);
+      gl.uniform1f(uniforms.press, state.press);
       gl.uniform3fv(uniforms.drops, state.drops);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;

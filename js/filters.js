@@ -1,5 +1,53 @@
 // Each filter is a fragment shader body. It gets `p` (screen position, 0..1,
 // origin top-left) and reads the camera through cam(p).
+// A filter may also have a `texture` painted on a 2D canvas (glyphs, captions),
+// available in the shader as u_extra. It is repainted when key() changes.
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+function vhsStamp() {
+  const d = new Date();
+  const two = (n) => String(n).padStart(2, '0');
+  const hour = d.getHours() % 12 || 12;
+  return [`${d.getHours() < 12 ? 'AM' : 'PM'} ${two(hour)}:${two(d.getMinutes())}`,
+    `${MONTHS[d.getMonth()]}. ${two(d.getDate())} 1999`];
+}
+
+const vhsCaption = {
+  key: () => vhsStamp().join() + window.innerWidth + 'x' + window.innerHeight,
+  paint() {
+    const canvas = document.createElement('canvas');
+    const w = canvas.width = window.innerWidth * 2;
+    const h = canvas.height = window.innerHeight * 2;
+    const g = canvas.getContext('2d');
+    const size = Math.round(w * 0.052);
+    g.font = `bold ${size}px "Courier New", Courier, monospace`;
+    g.textBaseline = 'top';
+    g.fillStyle = '#fff';
+    g.shadowColor = '#000';
+    g.shadowOffsetX = g.shadowOffsetY = size * 0.1;
+    g.fillText('PLAY \u25B6', w * 0.07, h * 0.15);
+    g.textAlign = 'right';
+    vhsStamp().forEach((line, i) => g.fillText(line, w * 0.93, h * 0.15 + i * size * 1.25));
+    return canvas;
+  }
+};
+
+const matrixGlyphs = {
+  key: () => 'glyphs',
+  paint() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16 * 32;
+    canvas.height = 48;
+    const g = canvas.getContext('2d');
+    g.font = 'bold 32px Menlo, monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#fff';
+    Array.from('01ｱｳｴｵｶｷｸﾊﾐﾋﾓ:=*+').slice(0, 16).forEach((ch, i) => g.fillText(ch, i * 32 + 16, 24));
+    return canvas;
+  }
+};
+
 window.GlitchFilters = [
   {
     id: 'liquid-melt',
@@ -111,6 +159,137 @@ window.GlitchFilters = [
         float rim = exp(-pow((t - 0.93) / 0.05, 2.0));
         float shine = exp(-dot(d / R - vec2(-0.45, -0.55), d / R - vec2(-0.45, -0.55)) * 22.0);
         c += (vec3(0.55, 0.85, 1.0) * rim * 0.16 + shine * 0.3) * u_intensity;
+        return c;
+      }
+    `
+  },
+  {
+    id: 'rgb-glitch',
+    name: 'RGB Glitch',
+    hint: 'Touch to tear the signal',
+    intensity: 0.55,
+    shader: `
+      vec3 filterColor(vec2 p) {
+        float k = u_intensity;
+        float tick = floor(u_time * 9.0) + u_seed * 71.0;
+        float band = floor(p.y * (14.0 + 20.0 * hash(vec2(tick, 3.0))));
+        float torn = step(1.0 - 0.35 * k, hash(vec2(band, tick)));
+        float shift = (hash(vec2(tick, band)) - 0.5) * 0.3 * k * torn;
+
+        float near = exp(-pow((p.y - u_touch.y) / 0.05, 2.0));
+        shift += near * (hash(vec2(floor(p.y * 160.0), tick)) - 0.5) * 0.18 * k;
+
+        vec2 block = floor(p * vec2(7.0, 18.0));
+        float broken = step(1.0 - 0.06 * k, hash(block + tick));
+        vec2 uv = p + vec2(shift, 0.0);
+        uv += broken * (vec2(hash(block), hash(block.yx)) - 0.5) * 0.25;
+
+        float split = 0.006 + 0.03 * k * (0.3 + torn + near);
+        vec3 c = vec3(cam(uv + vec2(split, 0.0)).r, cam(uv).g, cam(uv - vec2(split, 0.004 * k)).b);
+        c = mix(c, c.brg * 1.3, broken);
+        c *= 0.92 + 0.08 * sin(p.y * u_res.y * 1.6);
+        c += torn * step(0.9, hash(vec2(band, tick + 5.0))) * 0.35;
+        return c;
+      }
+    `
+  },
+  {
+    id: 'vhs-1999',
+    name: 'VHS 1999',
+    hint: 'Touch to move the tracking noise',
+    intensity: 0.6,
+    texture: vhsCaption,
+    shader: `
+      vec3 filterColor(vec2 p) {
+        float k = u_intensity;
+        float t = u_time;
+        float line = floor(p.y * 320.0);
+        float wobble = (noise(vec2(line * 0.08, t * 6.0)) - 0.5) * 0.012 * k;
+
+        float roll = fract(t * 0.11 + u_seed);
+        float track = exp(-pow((p.y - roll) / 0.025, 2.0)) +
+                      exp(-pow((p.y - u_touch.y) / 0.035, 2.0));
+        wobble += track * (hash(vec2(line, floor(t * 30.0))) - 0.5) * 0.09 * k;
+        vec2 uv = p + vec2(wobble, 0.0);
+
+        // Sharp-ish brightness, smeared colour.
+        vec3 weights = vec3(0.299, 0.587, 0.114);
+        vec3 centre = cam(uv);
+        float y = dot(centre, weights);
+        vec3 smear = vec3(0.0);
+        for (int i = 0; i < 6; i++) smear += cam(uv - vec2(float(i) * 0.008 * (0.3 + k), 0.0));
+        smear /= 6.0;
+        vec3 c = vec3(y) + (smear - dot(smear, weights)) * 1.35;
+
+        c = c * vec3(1.05, 1.0, 0.94) * (1.0 - 0.12 * k) + 0.07 * k;
+        float grain = hash(p * u_res + fract(t) * 91.0) - 0.5;
+        c += grain * (0.16 * k + track * 0.5);
+        c *= 0.93 + 0.07 * sin(p.y * u_res.y * 1.3);
+        c *= 1.0 - 0.55 * k * pow(length(p - 0.5), 2.0);
+
+        vec4 text = texture2D(u_extra, p + vec2(wobble * 0.5, 0.0));
+        return mix(c, text.rgb, text.a);
+      }
+    `
+  },
+  {
+    id: 'matrix',
+    name: 'Matrix ASCII',
+    hint: 'Touch to peek at reality',
+    intensity: 0.5,
+    texture: matrixGlyphs,
+    shader: `
+      vec3 filterColor(vec2 p) {
+        float cols = floor(34.0 + 46.0 * u_intensity);
+        vec2 grid = vec2(cols, floor(cols * u_res.y / u_res.x / 1.5));
+        vec2 cell = floor(p * grid);
+        vec2 local = fract(p * grid);
+        float light = dot(cam((cell + 0.5) / grid), vec3(0.299, 0.587, 0.114));
+
+        float column = hash(vec2(cell.x, u_seed * 13.0 + 1.0));
+        float fall = fract(cell.y / grid.y - u_time * (0.12 + 0.3 * column) - column * 7.0);
+        float rain = pow(fall, 6.0);
+        float flip = floor(u_time * (1.0 + 5.0 * hash(cell)) + hash(cell.yx) * 16.0);
+        float index = floor(hash(cell + flip * 0.37) * 16.0);
+        float ink = texture2D(u_extra, vec2((index + local.x) / 16.0, local.y)).a;
+
+        float level = smoothstep(0.04, 0.9, light);
+        vec3 c = vec3(0.1, 1.0, 0.4) * ink * (level * 1.25 + rain * 0.6);
+        c += vec3(0.7, 1.0, 0.8) * ink * step(0.93, fall);
+        c += vec3(0.0, 0.14, 0.05) * level;
+
+        float r = length((p - u_touch) * vec2(u_res.x / u_res.y, 1.0));
+        float open = 0.17 * u_press;
+        return mix(cam(p), c, smoothstep(open - 0.03, open + 0.001, r));
+      }
+    `
+  },
+  {
+    id: 'pixel-sort',
+    name: 'Pixel Sort',
+    hint: 'Strength changes what starts to drip',
+    intensity: 0.6,
+    shader: `
+      vec3 filterColor(vec2 p) {
+        float k = u_intensity;
+        // Mostly drips down; some dice rolls turn it sideways.
+        vec2 dir = u_seed > 0.66 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+        float lane = floor(dot(p * u_res, dir.yx) / 3.0);
+        float len = (0.08 + 0.34 * k) * (0.35 + 0.65 * noise(vec2(lane * 0.21, u_time * 0.4)));
+        float threshold = mix(0.85, 0.35, k);
+        vec3 weights = vec3(0.299, 0.587, 0.114);
+
+        vec3 c = cam(p);
+        float best = dot(c, weights);
+        for (int i = 1; i <= 32; i++) {
+          float f = float(i) / 32.0;
+          vec3 s = cam(p - dir * len * f);
+          float l = dot(s, weights);
+          if (l > threshold && l - f * 0.25 > best) {
+            best = l - f * 0.25;
+            c = mix(s, s * vec3(1.15, 0.75, 1.35), f);
+          }
+        }
         return c;
       }
     `

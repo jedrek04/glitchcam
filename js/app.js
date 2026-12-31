@@ -13,7 +13,7 @@
   const target = [0.5, 0.42]; // where the finger last was
   const state = {
     filter: 0, mirror: true, time: 0, seed: 0.2, intensity: strength[0],
-    touch: target.slice(), drops: new Float32Array(24).fill(-10)
+    touch: target.slice(), press: 0, drops: new Float32Array(24).fill(-10)
   };
   const startedAt = performance.now();
   const now = () => (performance.now() - startedAt) / 1000;
@@ -224,6 +224,7 @@
     state.time = now();
     state.touch[0] += (target[0] - state.touch[0]) * 0.2; // smooth follow
     state.touch[1] += (target[1] - state.touch[1]) * 0.2;
+    state.press += ((gesture ? 1 : 0) - state.press) * 0.2;
     if (!photo && !capturing) renderer.draw(video, state);
     requestAnimationFrame(frame);
   }
