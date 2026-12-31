@@ -20,7 +20,7 @@ To install: open the link in Safari, tap **Share**, then **Add to Home Screen**.
 | --- | --- |
 | Swipe left or right | Change filter |
 | Drag on the picture | Bend the effect |
-| Pinch | Zoom in and out (`.5`, `1×`, `2` buttons too) |
+| Pinch | Zoom in and out |
 | Slider | Effect strength |
 | Dice | Random filter and settings |
 | Tap the shutter | Photo |

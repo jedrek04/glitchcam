@@ -40,7 +40,7 @@
         delays = order.map((i) => Math.max(3, Math.round(delays[i] * 0.7)));
       }
       return new Promise((resolve, reject) => {
-        const worker = new Worker('js/gif-worker.js?v=9');
+        const worker = new Worker('js/gif-worker.js?v=10');
         worker.onerror = (e) => { worker.terminate(); reject(new Error(e.message || 'GIF worker failed')); };
         worker.onmessage = (e) => {
           if (e.data.gif) {

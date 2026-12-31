@@ -49,6 +49,9 @@
       get lens() { return lens; },
       get hasUltra() { return facing === 'environment' && !!ultraId; },
       get facing() { return facing; },
+      get healthy() {
+        return !!stream && !video.paused && stream.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted);
+      },
       get live() { return !!stream && stream.getVideoTracks().some((t) => t.readyState === 'live'); }
     };
   };

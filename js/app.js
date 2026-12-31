@@ -35,14 +35,11 @@
   const options = { timer: 0, flash: false, mirror: true };
   const applyMirror = () => { state.mirror = camera.facing === 'user' && options.mirror; };
 
-  let onCamera = () => {}; // set once the zoom controls exist
-
   async function run(action) {
     try {
       await action();
       applyMirror();
       overlay.classList.add('hidden');
-      onCamera();
     } catch (error) {
       console.error(error);
       showMessage(explain(error), true);
@@ -73,7 +70,6 @@
     await new Promise((resolve) => setTimeout(resolve, 220));
     await run(() => camera.flip());
     zoomTarget = state.zoom = 1;
-    showZoom();
     canvas.classList.remove('switching');
     flipping = false;
   });
@@ -134,20 +130,16 @@
   const MAX_ZOOM = 6;
   let zoomTarget = 1; // digital part
   let switching = false;
-  const zoomButtons = Array.from($('zoom').children);
-  onCamera = () => showZoom();
+  const zoomLevel = $('zoomLevel');
   const lensFactor = () => (camera.lens === 'ultra' ? 0.5 : 1);
+  let zoomTimer;
 
-  function showZoom(value = lensFactor() * zoomTarget) {
-    const active = value < 1 && camera.hasUltra ? 0.5 : value < 2 ? 1 : 2;
-    zoomButtons.forEach((button) => {
-      const base = Number(button.dataset.zoom);
-      const on = base === active;
-      button.classList.toggle('on', on);
-      if (base === 0.5) button.hidden = !camera.hasUltra;
-      const text = on ? String(Math.round(value * 10) / 10).replace(/^0/, '') + '×' : base === 0.5 ? '.5' : String(base);
-      button.textContent = text;
-    });
+  // Shown while zooming and for one second after.
+  function showZoom(value) {
+    zoomLevel.textContent = `${Math.round(value * 10) / 10}×`;
+    zoomLevel.classList.add('show');
+    clearTimeout(zoomTimer);
+    zoomTimer = setTimeout(() => zoomLevel.classList.remove('show'), 1000);
   }
 
   // Go to a zoom value, changing lens when it crosses 1x on the back camera.
@@ -155,7 +147,7 @@
     const lens = value < 0.98 && camera.hasUltra ? 'ultra' : 'wide';
     const digital = Math.min(MAX_ZOOM, Math.max(1, value / (lens === 'ultra' ? 0.5 : 1)));
     if (lens !== camera.lens && camera.facing === 'environment') {
-      if (switching || recording) return showZoom();
+      if (switching || recording) return;
       switching = true;
       canvas.classList.add('switching');
       await run(() => camera.setLens(lens));
@@ -164,9 +156,8 @@
       state.zoom = digital;
     }
     zoomTarget = digital;
-    showZoom();
+    showZoom(lensFactor() * digital);
   }
-  zoomButtons.forEach((button) => button.addEventListener('click', () => setZoom(Number(button.dataset.zoom))));
 
   // Two fingers on the picture pinch to zoom.
   const fingers = new Map();
@@ -507,14 +498,12 @@
     if (!recorder.supported) return toast('Video is not supported on this device');
     const mic = await recorder.openMic();
     if (press !== held) { // released while iOS was asking or the mic was starting
-      recorder.closeMic();
       return toast(mic ? 'Hold the button to record' : 'No microphone. Hold to record without sound');
     }
     try {
       recorder.start();
     } catch (error) {
       console.error(error);
-      recorder.closeMic();
       return toast('Could not start recording');
     }
     if (!mic) toast('Recording without sound');
@@ -604,8 +593,12 @@
       stopRecording();
       cancelGif();
       cancelSequence();
-      camera.stop();
-    } else run(() => camera.start());
+      return; // keep the streams: asking for them again can bring the prompt back
+    }
+    video.play().catch(() => {});
+    setTimeout(() => { // restart only if iOS really dropped the camera
+      if (!document.hidden && !camera.healthy) run(() => camera.start());
+    }, 800);
   });
 
   function frame() {
