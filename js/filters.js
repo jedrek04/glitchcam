@@ -412,5 +412,103 @@ window.GlitchFilters = [
         return c;
       }
     `
+  },
+  {
+    id: 'echo-trails',
+    name: 'Echo Trails',
+    hint: 'Move! Longer trails with more strength',
+    intensity: 0.65,
+    temporal: 'feedback',
+    shader: `
+      vec3 hueShift(vec3 c, float a) {
+        vec3 axis = vec3(0.57735);
+        return c * cos(a) + cross(axis, c) * sin(a) + axis * dot(axis, c) * (1.0 - cos(a));
+      }
+      vec4 filterPixel(vec2 p) {
+        vec3 now = cam(p);
+        vec3 c = now;
+        if (u_fresh < 0.5) {
+          // Old frames drift away from your finger and change colour.
+          vec2 from = u_touch + (p - u_touch) * (1.0 - 0.012 * (0.4 + u_press));
+          vec3 ghost = hueShift(prev(from).rgb - now, 0.22 + 0.2 * u_seed) * (0.7 + 0.27 * u_intensity);
+          c += sign(ghost) * max(abs(ghost) - 0.006, 0.0); // lets 8-bit trails die out
+        }
+        return vec4(c, dot(now, vec3(0.299, 0.587, 0.114)));
+      }
+    `
+  },
+  {
+    id: 'time-slit',
+    name: 'Time Slit',
+    hint: 'Wave! Your finger marks the present',
+    intensity: 0.75,
+    temporal: 'history',
+    shader: `
+      vec3 filterColor(vec2 p) {
+        vec2 away = abs(p - u_touch);
+        float d = u_seed > 0.66 ? away.x : away.y; // some dice rolls slice sideways
+        float ago = clamp(d * 1.7, 0.0, 1.0) * (6.0 + 33.0 * u_intensity);
+        return mix(past(p, ago), past(p, ago + 1.0), fract(ago));
+      }
+    `
+  },
+  {
+    id: 'datamosh',
+    name: 'Datamosh',
+    hint: 'Move your head. Touch to repair',
+    intensity: 0.7,
+    temporal: 'feedback',
+    shader: `
+      float light(vec2 p) { return dot(cam(p), vec3(0.299, 0.587, 0.114)); }
+      vec4 filterPixel(vec2 p) {
+        vec3 now = cam(p);
+        float y = dot(now, vec3(0.299, 0.587, 0.114));
+        if (u_fresh > 0.5) return vec4(now, y);
+
+        vec2 asp = vec2(u_res.x / u_res.y, 1.0);
+        vec2 blocks = vec2(28.0, floor(28.0 / asp.x));
+        vec2 block = floor(p * blocks);
+        vec2 mid = (block + 0.5) / blocks;
+
+        // Rough optical flow for this block, like a video codec's motion vector.
+        float e = 0.02;
+        vec2 g = vec2(light(mid + vec2(e, 0.0)) - light(mid - vec2(e, 0.0)),
+                      light(mid + vec2(0.0, e)) - light(mid - vec2(0.0, e)));
+        float change = light(mid) - prev(mid).a;
+        vec2 flow = -change * g * (2.0 * e) / (dot(g, g) + 0.012);
+        flow += (vec2(hash(block), hash(block.yx + 3.0)) - 0.5) * 0.05 * step(0.04, abs(change));
+
+        vec3 c = prev(p - flow * (0.8 + 1.4 * u_intensity)).rgb;
+        c = mix(c, now, 0.006 + 0.05 * (1.0 - u_intensity));
+
+        float keyframe = step(1.0 - 0.004 - 0.02 * (1.0 - u_intensity),
+                              hash(block + floor(u_time * 6.0) * 7.1 + u_seed));
+        float finger = 1.0 - smoothstep(0.08, 0.14, length((p - u_touch) * asp));
+        c = mix(c, now, max(keyframe, finger * u_press));
+        return vec4(c, y);
+      }
+    `
+  },
+  {
+    id: 'tiny-clones',
+    name: 'Tiny Clones',
+    hint: 'Strength changes how many you get',
+    intensity: 0.4,
+    temporal: 'history',
+    shader: `
+      vec3 filterColor(vec2 p) {
+        float n = floor(2.0 + u_intensity * 3.99);
+        vec2 cell = floor(p * n);
+        vec2 local = fract(p * n);
+        float order = (cell.x + cell.y * n) / (n * n - 1.0);
+        if (u_seed > 0.66) order = fract((cell.x + cell.y) / n);
+        vec3 c = past(local, order * 39.0);
+
+        vec3 tint = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + order * 0.8));
+        c = mix(c, c * (0.5 + tint), 0.35);
+        vec2 edge = min(local, 1.0 - local) * u_res / n;
+        return c * smoothstep(1.0, 3.0, min(edge.x, edge.y));
+      }
+    `
   }
 ];
