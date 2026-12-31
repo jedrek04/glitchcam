@@ -9,8 +9,11 @@ To install: open the link in Safari, tap **Share**, then **Add to Home Screen**.
 ## Features
 
 - Works offline and starts instantly, even on a weak connection
-- A plain camera mode, plus 13 live filters: Mono, Liquid Melt, Black Hole, Kaleidoscope, Bubble Head, RGB Glitch, VHS 1999,
-  Thermal, Acid Trip, Neon Edges, Echo Trails, Time Slit, Tiny Clones
+- A plain camera mode, plus 12 live filters:
+  - **Classic looks:** Mono, ASCII (the picture built from colored characters)
+  - **Warps:** Liquid Melt, Kaleidoscope, Bubble Head
+  - **Retro and color:** VHS 1999, Thermal, Acid Trip, Neon Edges
+  - **Time:** Echo Trails, Time Slit, Tiny Clones
 - Photo, video with sound (up to 30 s), GIF, boomerang and 4-shot collage
 - Front and back camera, 3 s / 10 s timer, selfie flash, mirror toggle
 - Hold the phone sideways (rotation lock on) and the icons and captures turn with it

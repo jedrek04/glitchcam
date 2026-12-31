@@ -2,7 +2,7 @@
 // never slows it down. The browser then checks this file for changes; a new
 // version is downloaded in the background and used on the next launch.
 // IMPORTANT: bump VERSION whenever any file below changes.
-const VERSION = 'glitchcam-13';
+const VERSION = 'glitchcam-14';
 const FILES = [
   './',
   'style.css',

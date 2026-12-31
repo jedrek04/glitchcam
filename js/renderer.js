@@ -32,6 +32,8 @@
     uniform float u_seed;
     uniform vec2 u_touch;
     uniform float u_press;
+    uniform float u_turn;
+    uniform float u_detail;
     uniform vec3 u_drops[8];
 
     vec3 cam(vec2 p) {
@@ -76,7 +78,7 @@
   const SCREEN_COPY = { shader: 'vec3 filterColor(vec2 p) { return prev(p).rgb; }' };
 
   const UNIFORMS = ['res', 'cover', 'grid', 'tile', 'head', 'filled', 'fresh', 'mirror',
-    'time', 'intensity', 'seed', 'touch', 'press', 'drops'];
+    'time', 'intensity', 'seed', 'touch', 'press', 'turn', 'detail', 'drops'];
   const SAMPLERS = ['tex', 'extra', 'prev', 'past']; // texture units 0..3
   const STEP = { feedback: 1 / 30, history: 1 / 24 }; // seconds between stored frames
 
@@ -206,6 +208,8 @@
       gl.uniform1f(u.seed, state.seed);
       gl.uniform2fv(u.touch, state.touch);
       gl.uniform1f(u.press, state.press);
+      gl.uniform1f(u.turn, tilt.turn / 90);
+      gl.uniform1f(u.detail, state.detail);
       gl.uniform3fv(u.drops, state.drops);
       if (pair) gl.uniform1f(u.fresh, pair.fresh ? 1 : 0);
       if (atlas) {

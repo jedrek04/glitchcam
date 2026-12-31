@@ -38,6 +38,25 @@ const vhsCaption = {
   }
 };
 
+// Characters from "least ink" to "most ink", side by side in one strip.
+const ASCII_RAMP = ' .:-=+*xoaO0#%&8B@';
+
+const asciiGlyphs = {
+  key: () => 'ascii',
+  paint() {
+    const canvas = document.createElement('canvas');
+    canvas.width = ASCII_RAMP.length * 16;
+    canvas.height = 26;
+    const g = canvas.getContext('2d');
+    g.font = 'bold 22px Menlo, "Courier New", monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#fff';
+    Array.from(ASCII_RAMP).forEach((ch, i) => g.fillText(ch, i * 16 + 8, 14));
+    return canvas;
+  }
+};
+
 window.GlitchFilters = [
   {
     id: 'normal',
@@ -57,6 +76,44 @@ window.GlitchFilters = [
         float grey = dot(cam(p), vec3(0.299, 0.587, 0.114));
         float punch = (grey - 0.5) * (1.0 + 1.2 * u_intensity) + 0.5;
         return vec3(clamp(punch, 0.0, 1.0));
+      }
+    `
+  },
+  {
+    id: 'ascii',
+    name: 'ASCII',
+    hint: 'Strength changes the letter size',
+    intensity: 0.45,
+    texture: asciiGlyphs,
+    shader: `
+      vec3 filterColor(vec2 p) {
+        // Work in the frame the viewer sees, so letters stay upright sideways.
+        vec2 q = p;
+        vec2 size = u_res;
+        if (u_turn > 0.5) { q = vec2(1.0 - p.y, p.x); size = u_res.yx; }
+        if (u_turn < -0.5) { q = vec2(p.y, 1.0 - p.x); size = u_res.yx; }
+
+        // u_detail < 1 gives bigger letters for the small GIF.
+        float across = mix(130.0, 55.0, u_intensity) * u_detail;
+        float cols = floor(across * max(1.0, size.x / size.y));
+        vec2 grid = vec2(cols, floor(cols * size.y / size.x / 1.6));
+        vec2 cell = floor(q * grid);
+        vec2 local = fract(q * grid);
+        vec2 mid = (cell + 0.5) / grid;
+        if (u_turn > 0.5) mid = vec2(mid.y, 1.0 - mid.x);
+        if (u_turn < -0.5) mid = vec2(1.0 - mid.y, mid.x);
+
+        vec3 colour = cam(mid);
+        float grey = dot(colour, vec3(0.299, 0.587, 0.114));
+        float light = pow(clamp((grey - 0.03) * 1.08, 0.0, 1.0), 0.9);
+        float index = min(17.0, floor(light * 18.0));
+        float ink = texture2D(u_extra, vec2((index + local.x) / 18.0, local.y)).a;
+
+        // Hue from the camera, brightness from the light.
+        colour = clamp(mix(vec3(grey), colour, 1.45), 0.0, 1.0);
+        float top = max(max(colour.r, colour.g), max(colour.b, 0.004));
+        colour *= min(3.5, (0.55 + 0.45 * light) / top);
+        return colour * min(ink * 1.35, 1.0);
       }
     `
   },
@@ -108,33 +165,6 @@ window.GlitchFilters = [
     `
   },
   {
-    id: 'black-hole',
-    name: 'Black Hole',
-    hint: 'Touch to move the black hole',
-    intensity: 0.65,
-    shader: `
-      vec3 filterColor(vec2 p) {
-        float k = u_intensity;
-        vec2 asp = vec2(u_res.x / u_res.y, 1.0);
-        vec2 d = (p - u_touch) * asp;
-        float r = length(d) + 0.0001;
-        float size = 0.05 + 0.11 * k;
-        float spin = u_seed > 0.5 ? -1.0 : 1.0;
-        float a = spin * k * (6.0 + 0.8 * sin(u_time * 1.3)) * exp(-r * 4.0);
-        vec2 dir = mat2(cos(a), sin(a), -sin(a), cos(a)) * (d / r);
-        float bent = r + size * size * 0.9 / (r + 0.03);
-        vec3 c = mirrored(u_touch + dir * bent / asp);
-
-        float ring = exp(-pow((r - size * 0.8) / 0.016, 2.0));
-        float swirl = noise(vec2(atan(dir.y, dir.x) * 4.0 + u_time * 2.0 * spin, r * 30.0));
-        c *= smoothstep(size * 0.5, size * 0.85, r);
-        c += vec3(1.0, 0.55, 0.15) * ring * (0.6 + swirl);
-        c += vec3(0.35, 0.2, 0.9) * exp(-r * 7.0) * swirl * k * smoothstep(size * 0.7, size, r);
-        return c;
-      }
-    `
-  },
-  {
     id: 'kaleidoscope',
     name: 'Kaleidoscope',
     hint: 'Drag to explore the pattern',
@@ -165,43 +195,13 @@ window.GlitchFilters = [
       vec3 filterColor(vec2 p) {
         vec2 asp = vec2(u_res.x / u_res.y, 1.0);
         vec2 d = (p - u_touch) * asp;
-        float R = 0.36 + 0.06 * u_seed;
+        float R = 0.18 + 0.02 * u_seed;
         float t = length(d) / (R * (1.0 + 0.025 * sin(u_time * 4.0)));
         float zoom = mix(1.0 - 0.78 * u_intensity, 1.0, smoothstep(0.0, 1.0, t));
         vec3 c = mirrored(u_touch + d * zoom / asp);
         float rim = exp(-pow((t - 0.93) / 0.05, 2.0));
         float shine = exp(-dot(d / R - vec2(-0.45, -0.55), d / R - vec2(-0.45, -0.55)) * 22.0);
         c += (vec3(0.55, 0.85, 1.0) * rim * 0.16 + shine * 0.3) * u_intensity;
-        return c;
-      }
-    `
-  },
-  {
-    id: 'rgb-glitch',
-    name: 'RGB Glitch',
-    hint: 'Touch to tear the signal',
-    intensity: 0.55,
-    shader: `
-      vec3 filterColor(vec2 p) {
-        float k = u_intensity;
-        float tick = floor(u_time * 9.0) + u_seed * 71.0;
-        float band = floor(p.y * (14.0 + 20.0 * hash(vec2(tick, 3.0))));
-        float torn = step(1.0 - 0.35 * k, hash(vec2(band, tick)));
-        float shift = (hash(vec2(tick, band)) - 0.5) * 0.3 * k * torn;
-
-        float near = exp(-pow((p.y - u_touch.y) / 0.05, 2.0));
-        shift += near * (hash(vec2(floor(p.y * 160.0), tick)) - 0.5) * 0.18 * k;
-
-        vec2 block = floor(p * vec2(7.0, 18.0));
-        float broken = step(1.0 - 0.06 * k, hash(block + tick));
-        vec2 uv = p + vec2(shift, 0.0);
-        uv += broken * (vec2(hash(block), hash(block.yx)) - 0.5) * 0.25;
-
-        float split = 0.006 + 0.03 * k * (0.3 + torn + near);
-        vec3 c = vec3(cam(uv + vec2(split, 0.0)).r, cam(uv).g, cam(uv - vec2(split, 0.004 * k)).b);
-        c = mix(c, c.brg * 1.3, broken);
-        c *= 0.92 + 0.08 * sin(p.y * u_res.y * 1.6);
-        c += torn * step(0.9, hash(vec2(band, tick + 5.0))) * 0.35;
         return c;
       }
     `

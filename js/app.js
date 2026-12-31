@@ -13,7 +13,7 @@
   const target = [0.5, 0.42]; // where the finger last was
   const state = {
     filter: 0, mirror: true, time: 0, seed: 0.2, intensity: strength[0],
-    touch: target.slice(), press: 0, zoom: 1, drops: new Float32Array(24).fill(-10)
+    touch: target.slice(), press: 0, zoom: 1, detail: 1, drops: new Float32Array(24).fill(-10)
   };
   const startedAt = performance.now();
   const now = () => (performance.now() - startedAt) / 1000;
@@ -619,6 +619,7 @@
     state.touch[1] += (target[1] - state.touch[1]) * 0.2;
     state.zoom += (zoomTarget - state.zoom) * 0.35;
     state.press += ((gesture ? 1 : 0) - state.press) * 0.2;
+    state.detail = gif.active ? 0.6 : 1;
     const painted = !pending && (!capturing || recording) && renderer.draw(video, state);
     // Copy right away: the WebGL picture is only readable in the same frame.
     if (painted && recording && recordingTurn) tilt.draw(sidewaysVideo, canvas, recordingTurn);
