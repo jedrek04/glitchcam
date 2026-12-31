@@ -293,5 +293,124 @@ window.GlitchFilters = [
         return c;
       }
     `
+  },
+  {
+    id: 'thermal',
+    name: 'Thermal',
+    hint: 'Hold your finger to heat things up',
+    intensity: 0.5,
+    shader: `
+      vec3 palette(float h) {
+        vec3 c = mix(vec3(0.0, 0.0, 0.12), vec3(0.15, 0.0, 0.65), smoothstep(0.0, 0.2, h));
+        c = mix(c, vec3(0.75, 0.0, 0.6), smoothstep(0.2, 0.4, h));
+        c = mix(c, vec3(1.0, 0.2, 0.05), smoothstep(0.4, 0.6, h));
+        c = mix(c, vec3(1.0, 0.8, 0.0), smoothstep(0.6, 0.82, h));
+        return mix(c, vec3(1.0, 1.0, 0.9), smoothstep(0.82, 1.0, h));
+      }
+      vec3 filterColor(vec2 p) {
+        vec2 px = 3.0 / u_res;
+        vec3 soft = cam(p) * 0.4 + (cam(p + px) + cam(p - px) +
+          cam(p + vec2(px.x, -px.y)) + cam(p + vec2(-px.x, px.y))) * 0.15;
+        // Warm tones (skin) read hotter than cold ones.
+        float heat = dot(soft, vec3(0.5, 0.4, 0.1)) + (soft.r - soft.b) * 0.3;
+        heat = (heat - 0.5) * (0.8 + 1.4 * u_intensity) + 0.5 + (u_seed - 0.5) * 0.15;
+
+        float r = length((p - u_touch) * vec2(u_res.x / u_res.y, 1.0));
+        heat += exp(-r * r * 90.0) * u_press * 0.55;
+        heat += (hash(p * u_res * 0.5 + fract(u_time) * 57.0) - 0.5) * 0.05;
+        return palette(clamp(heat, 0.0, 1.0));
+      }
+    `
+  },
+  {
+    id: 'acid-trip',
+    name: 'Acid Trip',
+    hint: 'The colours pulse from your finger',
+    intensity: 0.6,
+    shader: `
+      vec3 hueShift(vec3 c, float a) {
+        vec3 axis = vec3(0.57735);
+        return c * cos(a) + cross(axis, c) * sin(a) + axis * dot(axis, c) * (1.0 - cos(a));
+      }
+      vec3 filterColor(vec2 p) {
+        float k = u_intensity;
+        float t = u_time;
+        vec2 d = (p - u_touch) * vec2(u_res.x / u_res.y, 1.0);
+        float r = length(d);
+
+        vec2 uv = u_touch + (p - u_touch) * (1.0 + 0.05 * k * sin(t * 1.7 - r * 9.0));
+        uv += k * 0.018 * vec2(sin(uv.y * 17.0 + t * 2.1), cos(uv.x * 13.0 + t * 1.6));
+
+        vec3 base = cam(uv);
+        float light = dot(base, vec3(0.299, 0.587, 0.114));
+        vec3 c = hueShift(base, t * 1.2 + light * 6.0 * k + r * 7.0 + u_seed * 6.28);
+        vec3 rainbow = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + light * 2.0 + r * 1.5 - t * 0.35));
+        c = mix(c, rainbow * (0.35 + 0.9 * light), 0.55 * k);
+
+        float grey = dot(c, vec3(0.333));
+        return mix(vec3(grey), c, 1.0 + 0.8 * k);
+      }
+    `
+  },
+  {
+    id: 'neon-edges',
+    name: 'Neon Edges',
+    hint: 'Touch to light up the area',
+    intensity: 0.6,
+    shader: `
+      float light(vec2 p) { return dot(cam(p), vec3(0.299, 0.587, 0.114)); }
+      vec3 filterColor(vec2 p) {
+        float k = u_intensity;
+        vec2 o = (1.5 + 2.0 * k) / u_res;
+        float tl = light(p - o), br = light(p + o);
+        float tr = light(p + vec2(o.x, -o.y)), bl = light(p + vec2(-o.x, o.y));
+        float l = light(p - vec2(o.x, 0.0)), r = light(p + vec2(o.x, 0.0));
+        float t = light(p - vec2(0.0, o.y)), b = light(p + vec2(0.0, o.y));
+        float gx = tr + 2.0 * r + br - tl - 2.0 * l - bl;
+        float gy = bl + 2.0 * b + br - tl - 2.0 * t - tr;
+        float edge = smoothstep(0.1, 0.55, length(vec2(gx, gy)) * (0.6 + 2.2 * k));
+
+        float hue = p.y * 0.8 + p.x * 0.3 - u_time * 0.15 + u_seed;
+        vec3 neon = 0.55 + 0.45 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + hue));
+        float d = length((p - u_touch) * vec2(u_res.x / u_res.y, 1.0));
+        float boost = 1.0 + 1.5 * u_press * exp(-d * d * 25.0);
+
+        vec3 c = cam(p) * 0.08 * boost;
+        c += neon * edge * 1.25 * boost;
+        c += vec3(pow(edge, 4.0)) * 0.35; // white-hot core
+        return c;
+      }
+    `
+  },
+  {
+    id: 'comic-pop',
+    name: 'Comic Pop',
+    hint: 'Strength changes the dot size',
+    intensity: 0.45,
+    shader: `
+      float light(vec2 p) { return dot(cam(p), vec3(0.299, 0.587, 0.114)); }
+      vec3 filterColor(vec2 p) {
+        vec3 base = cam(p);
+        // Flat, punchy colours.
+        float grey = dot(base, vec3(0.299, 0.587, 0.114));
+        vec3 c = clamp(mix(vec3(grey), base, 1.7), 0.0, 1.0);
+        c = floor(c * 4.0 + 0.5) / 4.0;
+
+        // Halftone dots on a rotated grid, bigger where it is darker.
+        float size = u_res.x / mix(130.0, 48.0, u_intensity);
+        vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * (p * u_res) / size;
+        float dist = length(fract(q) - 0.5);
+        float radius = 0.62 * sqrt(1.0 - grey);
+        float dotMask = 1.0 - smoothstep(radius - 0.08, radius + 0.08, dist);
+        c = mix(c * 1.12 + 0.06, c * 0.45, dotMask);
+
+        // Ink outlines.
+        vec2 o = 2.5 / u_res;
+        float gx = light(p + vec2(o.x, 0.0)) - light(p - vec2(o.x, 0.0));
+        float gy = light(p + vec2(0.0, o.y)) - light(p - vec2(0.0, o.y));
+        c *= 1.0 - smoothstep(0.1, 0.24, length(vec2(gx, gy)));
+        return c;
+      }
+    `
   }
 ];
