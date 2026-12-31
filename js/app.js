@@ -232,6 +232,9 @@
   let recording = null; // { startedAt, ticker }
   const gif = createGifCapture(canvas);
   let mode = 'camera';
+  let gifTurn = 0;
+  let recordingTurn = 0;
+  const sidewaysVideo = document.createElement('canvas');
   let sequence = null; // a countdown or collage in progress
 
   function fileName(extension) {
@@ -248,7 +251,9 @@
     hintTimer = setTimeout(() => hint.classList.add('gone'), 3500);
   }
 
-  function openReview(file, sheetLayout = false) {
+  function openReview(file, sheetLayout = false, angle = 0) {
+    review.classList.toggle('turned', !!angle);
+    review.style.setProperty('--media-turn', `${-angle}deg`);
     pending = file;
     review.classList.toggle('sheet', sheetLayout);
     const isVideo = file.type.startsWith('video/');
@@ -294,7 +299,7 @@
   }
 
   // One still frame, lit by the screen when the selfie flash is on.
-  async function snap() {
+  async function snap(angle) {
     const lamp = options.flash && camera.facing === 'user';
     if (lamp) {
       $('lamp').classList.add('on');
@@ -308,7 +313,11 @@
         void flash.offsetWidth;
         flash.classList.add('go');
       }
-      return await renderer.snapshot(video, state);
+      const blob = await renderer.snapshot(video, state);
+      if (!angle) return blob;
+      const sideways = document.createElement('canvas');
+      tilt.draw(sideways, await createImageBitmap(blob), angle);
+      return await new Promise((resolve) => sideways.toBlob(resolve, 'image/jpeg', 0.92));
     } finally {
       capturing = false;
       $('lamp').classList.remove('on');
@@ -316,8 +325,9 @@
   }
 
   async function takePhoto() {
-    const blob = await snap();
-    openReview(new File([blob], fileName('jpg'), { type: 'image/jpeg' }));
+    const angle = tilt.turn;
+    const blob = await snap(angle);
+    openReview(new File([blob], fileName('jpg'), { type: 'image/jpeg' }), false, angle);
   }
 
   // Two small pop-up menus beside the shutter.
@@ -383,7 +393,8 @@
 
   function startGif() {
     if (pending || capturing || !camera.live) return;
-    gif.begin(mode);
+    gifTurn = tilt.turn;
+    gif.begin(mode, gifTurn);
     shutter.classList.add('recording');
     showStatus('0%');
   }
@@ -395,7 +406,7 @@
     showStatus('Making GIF…');
     try {
       const blob = await gif.encode((p) => showStatus(`Making GIF… ${Math.round(p * 100)}%`));
-      openReview(new File([blob], fileName('gif'), { type: 'image/gif' }));
+      openReview(new File([blob], fileName('gif'), { type: 'image/gif' }), false, gifTurn);
     } catch (error) {
       console.error(error);
       toast(error.message === 'Too short' ? 'Too short, try again' : 'Could not make the GIF');
@@ -434,10 +445,11 @@
   // Four photos in a 2x2 photo booth sheet.
   async function collage(token) {
     const shots = [];
+    const angle = tilt.turn; // one orientation for the whole sheet
     for (let i = 0; i < 4; i++) {
       showStatus(`${i + 1} / 4`);
       if (i && !(await countdown(options.timer || 3, token))) return;
-      const blob = await snap();
+      const blob = await snap(angle);
       if (sequence !== token) return;
       shots.push(await createImageBitmap(blob));
     }
@@ -459,7 +471,7 @@
     g.textAlign = 'center';
     g.fillText('GLITCHCAM', sheet.width / 2, sheet.height - 34);
     const blob = await new Promise((resolve) => sheet.toBlob(resolve, 'image/jpeg', 0.92));
-    if (sequence === token) openReview(new File([blob], fileName('jpg'), { type: 'image/jpeg' }), true);
+    if (sequence === token) openReview(new File([blob], fileName('jpg'), { type: 'image/jpeg' }), true, angle);
   }
 
   async function shoot() {
@@ -501,7 +513,10 @@
       return toast(mic ? 'Hold the button to record' : 'No microphone. Hold to record without sound');
     }
     try {
-      recorder.start();
+      const angle = tilt.turn;
+      if (angle) tilt.draw(sidewaysVideo, canvas, angle);
+      recorder.start(angle ? sidewaysVideo : canvas);
+      recordingTurn = angle;
     } catch (error) {
       console.error(error);
       return toast('Could not start recording');
@@ -531,7 +546,7 @@
     capturing = true;
     try {
       const { blob, extension } = await recorder.stop();
-      openReview(new File([blob], fileName(extension), { type: blob.type }));
+      openReview(new File([blob], fileName(extension), { type: blob.type }), false, recordingTurn);
     } catch (error) {
       console.error(error);
       toast('Recording failed');
@@ -607,7 +622,10 @@
     state.touch[1] += (target[1] - state.touch[1]) * 0.2;
     state.zoom += (zoomTarget - state.zoom) * 0.35;
     state.press += ((gesture ? 1 : 0) - state.press) * 0.2;
-    if (!pending && (!capturing || recording) && renderer.draw(video, state) && gif.active) {
+    const painted = !pending && (!capturing || recording) && renderer.draw(video, state);
+    // Copy right away: the WebGL picture is only readable in the same frame.
+    if (painted && recording && recordingTurn) tilt.draw(sidewaysVideo, canvas, recordingTurn);
+    if (painted && gif.active) {
       const done = gif.add(state.time);
       showStatus(`${Math.round(Math.min(done, 1) * 100)}%`);
       if (done >= 1) finishGif();

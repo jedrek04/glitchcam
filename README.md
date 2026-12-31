@@ -12,6 +12,7 @@ To install: open the link in Safari, tap **Share**, then **Add to Home Screen**.
   Thermal, Acid Trip, Neon Edges, Echo Trails, Time Slit, Tiny Clones
 - Photo, video with sound (up to 30 s), GIF, boomerang and 4-shot collage
 - Front and back camera, 3 s / 10 s timer, selfie flash, mirror toggle
+- Hold the phone sideways (rotation lock on) and the icons and captures turn with it
 - Preview every capture, then **Discard** or **Save** (through the iOS share sheet)
 
 ## Controls

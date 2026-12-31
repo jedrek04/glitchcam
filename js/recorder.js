@@ -26,8 +26,8 @@
       return !!mic;
     }
 
-    function start() {
-      const stream = canvas.captureStream(30);
+    function start(source = canvas) {
+      const stream = source.captureStream(30);
       setMic(true);
       if (mic) mic.getAudioTracks().forEach((t) => stream.addTrack(t));
       const mimeType = TYPES.find((type) => MediaRecorder.isTypeSupported(type));

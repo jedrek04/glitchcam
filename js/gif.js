@@ -11,17 +11,18 @@
     const g = small.getContext('2d', { willReadFrequently: true });
     let shot = null;
 
-    function begin(mode) {
-      small.width = WIDTH;
-      small.height = Math.round(WIDTH * canvas.height / canvas.width);
-      shot = { mode, ...MODES[mode], data: [], times: [] };
+    function begin(mode, angle) {
+      const height = Math.round(WIDTH * canvas.height / canvas.width);
+      small.width = angle ? height : WIDTH;
+      small.height = angle ? WIDTH : height;
+      shot = { mode, ...MODES[mode], angle, height, data: [], times: [] };
     }
 
     // Call right after the renderer painted. Returns progress 0..1.
     function add(time) {
       const last = shot.times[shot.times.length - 1];
       if (last === undefined || time - last >= shot.every * 0.85) {
-        g.drawImage(canvas, 0, 0, small.width, small.height);
+        tilt.draw(small, canvas, shot.angle, WIDTH, shot.height);
         shot.data.push(g.getImageData(0, 0, small.width, small.height).data.buffer);
         shot.times.push(time);
       }
@@ -40,7 +41,7 @@
         delays = order.map((i) => Math.max(3, Math.round(delays[i] * 0.7)));
       }
       return new Promise((resolve, reject) => {
-        const worker = new Worker('js/gif-worker.js?v=10');
+        const worker = new Worker('js/gif-worker.js?v=11');
         worker.onerror = (e) => { worker.terminate(); reject(new Error(e.message || 'GIF worker failed')); };
         worker.onmessage = (e) => {
           if (e.data.gif) {

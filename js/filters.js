@@ -13,21 +13,27 @@ function vhsStamp() {
 }
 
 const vhsCaption = {
-  key: () => vhsStamp().join() + window.innerWidth + 'x' + window.innerHeight,
+  key: () => [vhsStamp().join(), window.innerWidth, window.innerHeight, tilt.turn].join(),
   paint() {
     const canvas = document.createElement('canvas');
     const w = canvas.width = window.innerWidth * 2;
     const h = canvas.height = window.innerHeight * 2;
     const g = canvas.getContext('2d');
+    // Held sideways, lay the text out in landscape.
+    const turn = tilt.turn;
+    const wide = turn ? h : w;
+    const tall = turn ? w : h;
+    if (turn === 90) { g.translate(0, h); g.rotate(-Math.PI / 2); }
+    if (turn === -90) { g.translate(w, 0); g.rotate(Math.PI / 2); }
     const size = Math.round(w * 0.052);
     g.font = `bold ${size}px "Courier New", Courier, monospace`;
     g.textBaseline = 'top';
     g.fillStyle = '#fff';
     g.shadowColor = '#000';
     g.shadowOffsetX = g.shadowOffsetY = size * 0.1;
-    g.fillText('PLAY \u25B6', w * 0.07, h * 0.15);
+    g.fillText('PLAY \u25B6', wide * 0.07, tall * 0.15);
     g.textAlign = 'right';
-    vhsStamp().forEach((line, i) => g.fillText(line, w * 0.93, h * 0.15 + i * size * 1.25));
+    vhsStamp().forEach((line, i) => g.fillText(line, wide * 0.93, tall * 0.15 + i * size * 1.25));
     return canvas;
   }
 };

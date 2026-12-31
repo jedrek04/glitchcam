@@ -278,7 +278,8 @@ html, body {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 66px);
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
+  rotate: var(--turn, 0deg);
   padding: 7px 14px;
   border-radius: 999px;
   font-size: 14px;
@@ -290,3 +291,18 @@ html, body {
 }
 .zoom-level.show { opacity: 1; }
 .slider.off { visibility: hidden; }
+
+/* Held sideways: only the icons turn, like in the normal camera. */
+.round, .countdown span { rotate: var(--turn, 0deg); }
+.round { transition: transform .18s ease, rotate .3s ease; }
+.countdown span { display: inline-block; }
+
+.review.turned img, .review.turned video {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 100vh; height: 100vw;
+  width: 100dvh;
+  translate: -50% -50%;
+  rotate: var(--media-turn);
+}
+.review.turned.sheet img { width: calc(100dvh - 230px); height: 100vw; padding: 0; }
